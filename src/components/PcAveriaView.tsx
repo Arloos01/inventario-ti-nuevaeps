@@ -53,17 +53,17 @@ function normalizeStr(v: string): string {
 const numCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
 const MODELOS_PC = [
-  'ELITEDESK 705 G3',
-  'ELITEDESK 705 G4',
-  'PROBOOK 645 G3',
-  'PROBOOK 445 G7',
+  'HP ELITEDESK 705 G3',
+  'HP ELITEDESK 705 G4',
+  'HP PRODESK 400 G6 DM',
+  'HP PRO SFF 400 G9',
+  'HP PROBOOK 645 G3',
+  'HP PROBOOK 445R G6',
+  'HP PROBOOK 445 G7',
   'HP PROBOOK 440 G8',
   'HP PROBOOK 445 G8',
-  'HP PRODESK 400 G6 DM',
   'HP PROBOOK 445 G10',
   'LENOVO V14 G4 IRU',
-  'PRO SFF 400 G9',
-  'PROBOOK 445R G6',
 ] as const;
 
 export function PcAveriaView({
@@ -219,7 +219,7 @@ export function PcAveriaView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Wrench className="w-5 h-5 text-rose-600" aria-hidden="true" />
-            <h1 className="text-base font-bold text-slate-900">PC en Avería</h1>
+            <h1 className="text-base font-bold text-slate-900">PC en AverÃ­a</h1>
             <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
               {items.length}
             </span>
@@ -240,7 +240,7 @@ export function PcAveriaView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por número, serial, modelo, cargador, estado, detalle o responsable..."
+            placeholder="Buscar por nÃºmero, serial, modelo, cargador, estado, detalle o responsable..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
@@ -263,8 +263,8 @@ export function PcAveriaView({
               <tr>
                 <td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">
                   {items.length === 0
-                    ? 'Aún no hay PCs en avería. Haz clic en "+ Nuevo PC en avería" arriba para agregar el primero.'
-                    : 'No hay registros que coincidan con tu búsqueda o filtro.'}
+                    ? 'AÃºn no hay PCs en averÃ­a. Haz clic en "+ Nuevo PC en averÃ­a" arriba para agregar el primero.'
+                    : 'No hay registros que coincidan con tu bÃºsqueda o filtro.'}
                 </td>
               </tr>
             )}
@@ -280,20 +280,20 @@ export function PcAveriaView({
                 <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
                   {p.serial_pc}
                 </td>
-                <td className="px-4 py-3 text-slate-800">{p.marca_modelo ?? '—'}</td>
+                <td className="px-4 py-3 text-slate-800">{p.marca_modelo ?? 'â€”'}</td>
                 <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
                   {p.serial_cargador === 'NO TIENE' ? (
                     <span className="inline-flex rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 font-sans text-[11px] font-medium text-slate-600">
                       No tiene
                     </span>
                   ) : (
-                    p.serial_cargador ?? '—'
+                    p.serial_cargador ?? 'â€”'
                   )}
                 </td>
                 <td className="px-4 py-3">
                   <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} />
                 </td>
-                <td className="px-4 py-3 font-medium text-slate-900">{p.responsable ?? '—'}</td>
+                <td className="px-4 py-3 font-medium text-slate-900">{p.responsable ?? 'â€”'}</td>
               </tr>
             ))}
           </tbody>
@@ -303,7 +303,7 @@ export function PcAveriaView({
       <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
         <span>
           Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
-          <strong className="text-slate-800">{items.length}</strong> PCs en avería
+          <strong className="text-slate-800">{items.length}</strong> PCs en averÃ­a
         </span>
         <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
       </div>
@@ -320,8 +320,8 @@ export function PcAveriaView({
           <div className="flex items-center justify-between bg-slate-900 text-white px-5 py-4">
             <h2 className="text-sm font-bold">
               {editing
-                ? `Editar PC #${editing.identificacion ?? ''} · ${editing.serial_pc}`
-                : `Nuevo PC en avería (#${numero || nextNumero})`}
+                ? `Editar PC #${editing.identificacion ?? ''} Â· ${editing.serial_pc}`
+                : `Nuevo PC en averÃ­a (#${numero || nextNumero})`}
             </h2>
             <button
               type="button"
@@ -333,7 +333,7 @@ export function PcAveriaView({
           </div>
           <div className="p-5 space-y-3 text-xs overflow-y-auto">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Número (#)</label>
+              <label className="block font-medium text-slate-700 mb-1">NÃºmero (#)</label>
               <input
                 type="text"
                 value={numero}

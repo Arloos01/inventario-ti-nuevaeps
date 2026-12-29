@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowRightLeft,
   BatteryCharging,
   Building2,
   Keyboard,
@@ -11,6 +12,7 @@ import {
   Plus,
   Printer,
   ScanBarcode,
+  Warehouse,
   Wrench,
   X,
 } from 'lucide-react';
@@ -66,12 +68,32 @@ export interface ExistingScanMatch {
   related: ScannedItemDetail[];
 }
 
+export interface MoveScannedParams {
+  item: ScannedItemDetail;
+  destination: 'bodega' | 'administrativo';
+  estadoBodega: EstadoCondicion;
+  pisoAdmin: string;
+  includeRelated: boolean;
+  related: ScannedItemDetail[];
+}
+
+export function getMoveDestination(tab: ScanTargetTab): 'bodega' | 'administrativo' | null {
+  if (tab === 'admin_edificio' || tab === 'admin_monitores' || tab === 'admin_cargadores') {
+    return 'bodega';
+  }
+  if (tab === 'pc_averia' || tab === 'monitores' || tab === 'cargadores') {
+    return 'administrativo';
+  }
+  return null;
+}
+
 interface ScannedActionModalProps {
   serial: string | null;
   existingMatch: ExistingScanMatch | null;
   currentTab: ActiveTab | AdminTab;
   onOpenExisting: (target: ScannedItemDetail) => void;
   onCreateInTab: (tab: ScanTargetTab, serial: string) => void;
+  onMoveItem: (params: MoveScannedParams) => Promise<void>;
   onScanAgain: () => void;
   onClose: () => void;
 }
@@ -380,11 +402,35 @@ export function ScannedActionModal({
   currentTab,
   onOpenExisting,
   onCreateInTab,
+  onMoveItem,
   onScanAgain,
   onClose,
 }: ScannedActionModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const open = serial !== null;
+
+  const [movePanelOpen, setMovePanelOpen] = useState(false);
+  const [estadoBodega, setEstadoBodega] = useState<EstadoCondicion>('DANADO');
+  const [pisoAdmin, setPisoAdmin] = useState('');
+  const [includeRelated, setIncludeRelated] = useState(false);
+  const [moving, setMoving] = useState(false);
+
+  const moveDestination = existingMatch ? getMoveDestination(existingMatch.item.tab) : null;
+  const movableRelated = existingMatch
+    ? existingMatch.related.filter((r) => getMoveDestination(r.tab) === moveDestination)
+    : [];
+
+  useEffect(() => {
+    setMovePanelOpen(false);
+    setMoving(false);
+    setIncludeRelated(false);
+    setPisoAdmin(existingMatch?.item.piso ?? '');
+    if (existingMatch?.item.tab === 'admin_cargadores') {
+      setEstadoBodega('FUNCIONAL');
+    } else {
+      setEstadoBodega('DANADO');
+    }
+  }, [serial, existingMatch]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -392,6 +438,23 @@ export function ScannedActionModal({
     if (open && !dialog.open) dialog.showModal();
     else if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  async function handleConfirmMove() {
+    if (!existingMatch || !moveDestination) return;
+    setMoving(true);
+    try {
+      await onMoveItem({
+        item: existingMatch.item,
+        destination: moveDestination,
+        estadoBodega,
+        pisoAdmin: pisoAdmin.trim(),
+        includeRelated,
+        related: movableRelated,
+      });
+    } finally {
+      setMoving(false);
+    }
+  }
 
   return (
     <dialog
@@ -427,6 +490,140 @@ export function ScannedActionModal({
             {existingMatch ? (
               <>
                 <ComponentInfoCard detail={existingMatch.item} primary />
+
+                {/* Move between Bodega <-> Administrativo (ONLY shown when item already exists) */}
+                {moveDestination && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
+                    {!movePanelOpen ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs text-slate-600">
+                          <ArrowRightLeft className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                          <span>
+                            Actualmente en{' '}
+                            <strong className="text-slate-900">
+                              {moveDestination === 'bodega' ? 'Edificio Administrativo' : 'Bodega'}
+                            </strong>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setMovePanelOpen(true)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            moveDestination === 'bodega'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                              : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                          }`}
+                        >
+                          {moveDestination === 'bodega' ? (
+                            <Warehouse className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          {moveDestination === 'bodega'
+                            ? 'Mover a Bodega'
+                            : 'Mover a Administrativo'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-900 inline-flex items-center gap-1.5">
+                            {moveDestination === 'bodega' ? (
+                              <Warehouse className="w-4 h-4 text-amber-600" />
+                            ) : (
+                              <Building2 className="w-4 h-4 text-sky-600" />
+                            )}
+                            {moveDestination === 'bodega'
+                              ? 'Trasladar a Bodega'
+                              : 'Trasladar a Edificio Administrativo'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setMovePanelOpen(false)}
+                            className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {moveDestination === 'bodega' ? (
+                          <div>
+                            <label className="block font-medium text-slate-600 mb-1.5">
+                              Estado en Bodega
+                            </label>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {(
+                                [
+                                  { val: 'FUNCIONAL', label: 'Funcional' },
+                                  { val: 'FUNCIONAL_CON_DETALLE', label: 'Con detalle' },
+                                  { val: 'DANADO', label: 'Dañado' },
+                                ] as Array<{ val: EstadoCondicion; label: string }>
+                              ).map((opt) => (
+                                <button
+                                  key={opt.val}
+                                  type="button"
+                                  onClick={() => setEstadoBodega(opt.val)}
+                                  className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+                                    estadoBodega === opt.val
+                                      ? 'bg-sky-600 text-white border-sky-600'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="block font-medium text-slate-600 mb-1">
+                              Piso en Edificio Administrativo (opcional)
+                            </label>
+                            <input
+                              type="text"
+                              value={pisoAdmin}
+                              onChange={(e) => setPisoAdmin(e.target.value)}
+                              placeholder="Ej. 1, 2, 3, 4, 5..."
+                              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs uppercase"
+                            />
+                          </div>
+                        )}
+
+                        {movableRelated.length > 0 && (
+                          <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={includeRelated}
+                              onChange={(e) => setIncludeRelated(e.target.checked)}
+                              className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                            />
+                            Mover también sus {movableRelated.length} componente(s) relacionado(s)
+                          </label>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={moving}
+                            onClick={() => setMovePanelOpen(false)}
+                            className="rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={moving}
+                            onClick={() => void handleConfirmMove()}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            <ArrowRightLeft className="w-3.5 h-3.5" />
+                            {moving ? 'Moviendo...' : 'Confirmar traslado'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {existingMatch.item.tab !== 'impresoras' &&
                   existingMatch.item.tab !== 'admin_municipios' && (

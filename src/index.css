@@ -36,3 +36,15 @@ dialog::backdrop {
   max-inline-size: 100%;
   container-type: inline-size;
 }
+
+/* Force uppercase typing and display everywhere except login email/password */
+input:not([type="email"]):not([type="password"]):not([type="checkbox"]):not([type="radio"]):not([type="number"]),
+textarea,
+tbody td {
+  text-transform: uppercase;
+}
+
+input::placeholder,
+textarea::placeholder {
+  text-transform: none;
+}

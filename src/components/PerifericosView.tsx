@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Keyboard, Mouse, Save, Search, Trash2, X } from 'lucide-react';
+import { Keyboard, Mouse, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import type {
   ComponenteRef,
   EstadoCondicion,
@@ -231,137 +231,183 @@ export function PerifericosView({
   const related = editing ? getRelatedComponents('periferico', editing.id) : [];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-200 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Mouse className="w-5 h-5 text-violet-600" aria-hidden="true" />
-          <h1 className="text-base font-bold text-slate-900">Mouse y Teclado</h1>
-          <div className="flex items-center gap-1.5 ml-2 text-[11px] font-semibold">
-            <button
-              type="button"
-              onClick={() => setTipoFilter('all')}
-              className={`rounded-full px-2.5 py-0.5 border cursor-pointer ${
-                tipoFilter === 'all'
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              Todos ({items.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTipoFilter('Mouse')}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 border cursor-pointer ${
-                tipoFilter === 'Mouse'
-                  ? 'bg-violet-600 text-white border-violet-600'
-                  : 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100'
-              }`}
-            >
-              <Mouse className="w-3 h-3" aria-hidden="true" />
-              Mouse ({counts.mouse})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTipoFilter('Teclado')}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 border cursor-pointer ${
-                tipoFilter === 'Teclado'
-                  ? 'bg-indigo-600 text-white border-indigo-600'
-                  : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-              }`}
-            >
-              <Keyboard className="w-3 h-3" aria-hidden="true" />
-              Teclado ({counts.teclado})
-            </button>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-700 shadow-xs shrink-0">
+            <Mouse className="w-5 h-5" aria-hidden="true" />
           </div>
-          <div className="sm:ml-auto">
-            <EstadoCondicionFilterBar
-              value={estadoFilter}
-              onChange={setEstadoFilter}
-              counts={estadoCounts}
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+              Mouse y Teclado
+            </h1>
+            <p className="text-xs text-slate-500">
+              Periféricos registrados en bodega y su relación con equipos
+            </p>
+          </div>
+        </div>
+
+        <div className="inline-flex items-center gap-1 rounded-xl bg-white border border-slate-200 p-1 shadow-xs text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setTipoFilter('all')}
+            className={`rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
+              tipoFilter === 'all'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Todos ({items.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTipoFilter('Mouse')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
+              tipoFilter === 'Mouse'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Mouse className="w-3.5 h-3.5" aria-hidden="true" />
+            Mouse ({counts.mouse})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTipoFilter('Teclado')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
+              tipoFilter === 'Teclado'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Keyboard className="w-3.5 h-3.5" aria-hidden="true" />
+            Teclado ({counts.teclado})
+          </button>
+        </div>
+      </div>
+
+      <EstadoCondicionFilterBar
+        value={estadoFilter}
+        onChange={setEstadoFilter}
+        counts={estadoCounts}
+      />
+
+      <div className="surface-card bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-[240px]">
+            <Search
+              className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por tipo, serial, modelo, estado, detalle o responsable..."
+              className="w-full pl-10 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/40"
             />
           </div>
+          {estadoFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setEstadoFilter('all')}
+              className="text-xs font-semibold text-sky-700 hover:underline px-2 py-1 cursor-pointer"
+            >
+              Ver todos
+            </button>
+          )}
         </div>
 
-        <div className="relative">
-          <Search
-            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por tipo, serial, modelo, estado, detalle o responsable..."
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-          />
-        </div>
-      </div>
-
-      <div className="table-wrapper max-h-[74vh]">
-        <table className="w-full min-w-[660px] border-separate border-spacing-0 text-left text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-            <tr>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Tipo</th>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Serial</th>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Modelo</th>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Estado</th>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Responsable</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filtered.length === 0 && (
+        <div className="table-wrapper max-h-[66vh]">
+          <table className="w-full min-w-[660px] border-separate border-spacing-0 text-left text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
-                <td colSpan={5} className="px-6 py-14 text-center text-sm text-slate-500">
-                  {items.length === 0
-                    ? 'Aún no hay mouse ni teclados registrados. Haz clic en "+ Nuevo mouse/teclado" arriba para agregar el primero.'
-                    : 'No hay registros que coincidan con tu búsqueda o filtro.'}
-                </td>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Tipo</th>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Serial</th>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Modelo</th>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Estado</th>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Responsable</th>
               </tr>
-            )}
-            {filtered.map((item) => (
-              <tr
-                key={item.id}
-                onClick={() => openEdit(item)}
-                className="hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                <td className="px-4 py-3 whitespace-nowrap">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                      item.tipo === 'Teclado'
-                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                        : 'bg-violet-50 border-violet-200 text-violet-700'
-                    }`}
-                  >
-                    {item.tipo === 'Teclado' ? (
-                      <Keyboard className="w-3 h-3" aria-hidden="true" />
-                    ) : (
-                      <Mouse className="w-3 h-3" aria-hidden="true" />
-                    )}
-                    {item.tipo}
-                  </span>
-                </td>
-                <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                  {item.serial}
-                </td>
-                <td className="px-4 py-3 text-slate-800">{item.modelo ?? '—'}</td>
-                <td className="px-4 py-3">
-                  <EstadoCondicionBadge estado={item.estado} detalle={item.detalle_estado} />
-                </td>
-                <td className="px-4 py-3 font-medium text-slate-900">
-                  <ResponsableCell value={item.responsable} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-6 py-16 text-center">
+                    <div className="natural-case flex flex-col items-center justify-center max-w-sm mx-auto space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-700">
+                        <Mouse className="w-7 h-7" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-sm font-bold text-slate-900">
+                          {items.length === 0
+                            ? 'Aún no hay mouse ni teclados'
+                            : 'Sin resultados para tu búsqueda'}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          {items.length === 0
+                            ? 'Registra el primer periférico o escanéalo desde arriba.'
+                            : 'Prueba otro serial, modelo o quita el filtro activo.'}
+                        </p>
+                      </div>
+                      {items.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openCreate()}
+                          className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-sky-500/20 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                          Agregar mouse / teclado
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {filtered.map((item) => (
+                <tr
+                  key={item.id}
+                  onClick={() => openEdit(item)}
+                  className="hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <td className="px-5 py-3.5 whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        item.tipo === 'Teclado'
+                          ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                          : 'bg-violet-50 border-violet-200 text-violet-700'
+                      }`}
+                    >
+                      {item.tipo === 'Teclado' ? (
+                        <Keyboard className="w-3 h-3" aria-hidden="true" />
+                      ) : (
+                        <Mouse className="w-3 h-3" aria-hidden="true" />
+                      )}
+                      {item.tipo}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 font-mono text-[13px] font-semibold text-slate-900 whitespace-nowrap">
+                    {item.serial}
+                  </td>
+                  <td className="px-5 py-3.5 text-slate-800">{item.modelo ?? '—'}</td>
+                  <td className="px-5 py-3.5">
+                    <EstadoCondicionBadge estado={item.estado} detalle={item.detalle_estado} />
+                  </td>
+                  <td className="px-5 py-3.5 font-medium text-slate-900">
+                    <ResponsableCell value={item.responsable} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
-        <span>
-          Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
-          <strong className="text-slate-800">{items.length}</strong> registros
-        </span>
-        <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-500">
+          <span>
+            Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
+            <strong className="text-slate-800">{items.length}</strong> registros
+          </span>
+          <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
+        </div>
       </div>
 
       <dialog

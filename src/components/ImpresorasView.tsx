@@ -148,7 +148,22 @@ export function ImpresorasView({
   }, [impresoras, search, pisoFilter]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 shadow-xs shrink-0">
+            <Printer className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Impresoras</h1>
+            <p className="text-xs text-slate-500">
+              {impresoras.length} impresoras registradas · Acceso rápido a IP, piso y estado
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="surface-card bg-white rounded-2xl border border-slate-200 overflow-hidden">
       <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative flex-1 min-w-[220px] max-w-md">
@@ -269,6 +284,8 @@ export function ImpresorasView({
             ))}
           </tbody>
         </table>
+      </div>
+
       </div>
 
       {/* Add/Edit Printer Dialog */}

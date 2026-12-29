@@ -60,14 +60,19 @@ export function TelefonosView({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">Teléfonos Fijos</h2>
-          <p className="text-xs text-slate-500">
-            Total en inventario: <strong className="text-slate-900">{totalUnidades} unidades</strong> en{' '}
-            {telefonos.length} modelos. Usa <kbd className="font-mono">-</kbd> / <kbd className="font-mono">+</kbd> para ajustar al instante.
-          </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shadow-xs shrink-0">
+            <Phone className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Teléfonos Fijos</h1>
+            <p className="text-xs text-slate-500">
+              Total en inventario: <strong className="text-slate-900">{totalUnidades} unidades</strong> en{' '}
+              {telefonos.length} modelos · Usa <kbd className="font-mono">-</kbd> / <kbd className="font-mono">+</kbd> para ajustar
+            </p>
+          </div>
         </div>
       </div>
 
@@ -75,7 +80,7 @@ export function TelefonosView({
         {telefonos.map((tel) => (
           <div
             key={tel.id}
-            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between gap-4"
+            className="surface-card bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4 hover:border-slate-300 transition-colors"
           >
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Layers, XCircle } from 'lucide-react';
 import type { EstadoCondicion } from '../types/inventory';
 import {
   ESTADO_CONDICION_LABELS,
@@ -37,7 +37,11 @@ export function EstadoCondicionBadge({
   if (compact) {
     return (
       <span
-        title={cleanDetalle ? `${ESTADO_CONDICION_LABELS[normalized]}: ${cleanDetalle}` : ESTADO_CONDICION_LABELS[normalized]}
+        title={
+          cleanDetalle
+            ? `${ESTADO_CONDICION_LABELS[normalized]}: ${cleanDetalle}`
+            : ESTADO_CONDICION_LABELS[normalized]
+        }
         className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 ${BADGE_STYLES[normalized]}`}
       >
         <span className={`w-1.5 h-1.5 rounded-full ${DOT_STYLES[normalized]}`} aria-hidden="true" />
@@ -79,66 +83,100 @@ export function EstadoCondicionFilterBar({
   onChange,
   counts,
 }: EstadoCondicionFilterBarProps) {
+  const cards: Array<{
+    key: 'all' | EstadoCondicion;
+    label: string;
+    count: number;
+    icon: typeof Layers;
+    activeClass: string;
+    iconWrapClass: string;
+    barClass: string;
+  }> = [
+    {
+      key: 'all',
+      label: 'Total registrados',
+      count: counts.total,
+      icon: Layers,
+      activeClass: 'border-sky-500/80 ring-2 ring-sky-500/20',
+      iconWrapClass: 'bg-sky-50 text-sky-700 border-sky-200',
+      barClass: 'bg-sky-500',
+    },
+    {
+      key: 'FUNCIONAL',
+      label: 'Funcionales',
+      count: counts.FUNCIONAL,
+      icon: CheckCircle2,
+      activeClass: 'border-emerald-500/80 ring-2 ring-emerald-500/20',
+      iconWrapClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      barClass: 'bg-emerald-500',
+    },
+    {
+      key: 'FUNCIONAL_CON_DETALLE',
+      label: 'Con detalle',
+      count: counts.FUNCIONAL_CON_DETALLE,
+      icon: AlertTriangle,
+      activeClass: 'border-amber-500/80 ring-2 ring-amber-500/20',
+      iconWrapClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      barClass: 'bg-amber-500',
+    },
+    {
+      key: 'DANADO',
+      label: 'Dañados',
+      count: counts.DANADO,
+      icon: XCircle,
+      activeClass: 'border-rose-500/80 ring-2 ring-rose-500/20',
+      iconWrapClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      barClass: 'bg-rose-500',
+    },
+  ];
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-      <button
-        type="button"
-        onClick={() => onChange('all')}
-        className={`rounded-full px-2.5 py-1 border cursor-pointer transition-colors ${
-          value === 'all'
-            ? 'bg-slate-900 text-white border-slate-900'
-            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-        }`}
-      >
-        Todos ({counts.total})
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange('FUNCIONAL')}
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 border cursor-pointer transition-colors ${
-          value === 'FUNCIONAL'
-            ? 'bg-emerald-600 text-white border-emerald-600'
-            : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-        }`}
-      >
-        <span
-          className={`w-1.5 h-1.5 rounded-full ${value === 'FUNCIONAL' ? 'bg-white' : 'bg-emerald-500'}`}
-          aria-hidden="true"
-        />
-        Funcional ({counts.FUNCIONAL})
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange('FUNCIONAL_CON_DETALLE')}
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 border cursor-pointer transition-colors ${
-          value === 'FUNCIONAL_CON_DETALLE'
-            ? 'bg-amber-600 text-white border-amber-600'
-            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-        }`}
-      >
-        <span
-          className={`w-1.5 h-1.5 rounded-full ${
-            value === 'FUNCIONAL_CON_DETALLE' ? 'bg-white' : 'bg-amber-500'
-          }`}
-          aria-hidden="true"
-        />
-        Con detalle ({counts.FUNCIONAL_CON_DETALLE})
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange('DANADO')}
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 border cursor-pointer transition-colors ${
-          value === 'DANADO'
-            ? 'bg-rose-600 text-white border-rose-600'
-            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-        }`}
-      >
-        <span
-          className={`w-1.5 h-1.5 rounded-full ${value === 'DANADO' ? 'bg-white' : 'bg-rose-500'}`}
-          aria-hidden="true"
-        />
-        Dañado ({counts.DANADO})
-      </button>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {cards.map((card) => {
+        const Icon = card.icon;
+        const active = value === card.key;
+        const pct = counts.total > 0 ? Math.round((card.count / counts.total) * 100) : 0;
+        return (
+          <button
+            key={card.key}
+            type="button"
+            onClick={() => onChange(card.key)}
+            className={`surface-card group relative text-left rounded-2xl border bg-white p-4 transition-all duration-200 cursor-pointer overflow-hidden ${
+              active
+                ? card.activeClass
+                : 'border-slate-200/90 hover:border-slate-300 hover:-translate-y-0.5'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {card.label}
+                </div>
+                <div className="mt-1.5 text-2xl font-extrabold tracking-tight tabular-nums text-slate-900">
+                  {card.count}
+                </div>
+              </div>
+              <span
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${card.iconWrapClass}`}
+              >
+                <Icon className="w-4 h-4" aria-hidden="true" />
+              </span>
+            </div>
+
+            <div className="mt-3 flex items-center gap-2">
+              <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${card.barClass}`}
+                  style={{ width: `${card.key === 'all' ? (counts.total > 0 ? 100 : 0) : pct}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-semibold tabular-nums text-slate-500 w-8 text-right">
+                {card.key === 'all' ? (counts.total > 0 ? '100%' : '0%') : `${pct}%`}
+              </span>
+            </div>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -196,7 +234,11 @@ export function EstadoCondicionField({
     <div className="space-y-2.5">
       <div>
         <label className="block font-medium text-slate-700 mb-1.5">Estado del elemento *</label>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Estado del elemento">
+        <div
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+          role="radiogroup"
+          aria-label="Estado del elemento"
+        >
           {ESTADO_CONDICION_OPTIONS.map((opt) => {
             const active = estado === opt.value;
             return (

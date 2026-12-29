@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Monitor, Save, Search, Trash2, X } from 'lucide-react';
+import { Monitor, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import type {
   ComponenteRef,
   EstadoCondicion,
@@ -221,88 +221,132 @@ export function MonitoresView({
   }, [items, search, estadoFilter]);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-slate-200 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Monitor className="w-5 h-5 text-rose-600" aria-hidden="true" />
-            <h1 className="text-base font-bold text-slate-900">Monitores en Avería</h1>
-            <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-              {items.length}
-            </span>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 shadow-xs shrink-0">
+            <Monitor className="w-5 h-5" aria-hidden="true" />
           </div>
-          <EstadoCondicionFilterBar
-            value={estadoFilter}
-            onChange={setEstadoFilter}
-            counts={estadoCounts}
-          />
-        </div>
-
-        <div className="relative">
-          <Search
-            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por número, serial, estado, detalle o responsable..."
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-          />
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+              Monitores en Avería
+            </h1>
+            <p className="text-xs text-slate-500">
+              Control de seriales, estado y componentes relacionados en bodega
+            </p>
+          </div>
         </div>
       </div>
 
-      <div className="table-wrapper max-h-[74vh]">
-        <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-xs">
-          <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-            <tr>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3 w-20">#</th>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Serial</th>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Estado</th>
-              <th scope="col" className="border-b border-slate-200 px-4 py-3">Responsable</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filtered.length === 0 && (
+      <EstadoCondicionFilterBar
+        value={estadoFilter}
+        onChange={setEstadoFilter}
+        counts={estadoCounts}
+      />
+
+      <div className="surface-card bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-[240px]">
+            <Search
+              className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por número, serial, estado, detalle o responsable..."
+              className="w-full pl-10 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+            />
+          </div>
+          {estadoFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setEstadoFilter('all')}
+              className="text-xs font-semibold text-sky-700 hover:underline px-2 py-1 cursor-pointer"
+            >
+              Ver todos ({items.length})
+            </button>
+          )}
+        </div>
+
+        <div className="table-wrapper max-h-[66vh]">
+          <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
-                <td colSpan={4} className="px-6 py-14 text-center text-sm text-slate-500">
-                  {items.length === 0
-                    ? 'Aún no hay monitores en avería. Haz clic en "+ Nuevo monitor" arriba para agregar el primero.'
-                    : 'No hay monitores que coincidan con tu búsqueda o filtro.'}
-                </td>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5 w-24">#</th>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Serial</th>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Estado</th>
+                <th scope="col" className="border-b border-slate-200 px-5 py-3.5">Responsable</th>
               </tr>
-            )}
-            {filtered.map((m, idx) => (
-              <tr
-                key={m.id}
-                onClick={() => openEdit(m)}
-                className="hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                <td className="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">
-                  {m.identificacion ?? idx + 1}
-                </td>
-                <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                  {m.serial}
-                </td>
-                <td className="px-4 py-3">
-                  <EstadoCondicionBadge estado={m.estado} detalle={m.detalle_estado} />
-                </td>
-                <td className="px-4 py-3 font-medium text-slate-900">
-                  <ResponsableCell value={m.responsable} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-6 py-16 text-center">
+                    <div className="natural-case flex flex-col items-center justify-center max-w-sm mx-auto space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700">
+                        <Monitor className="w-7 h-7" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-sm font-bold text-slate-900">
+                          {items.length === 0
+                            ? 'Aún no hay monitores registrados'
+                            : 'Sin resultados para tu búsqueda'}
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          {items.length === 0
+                            ? 'Registra el primer monitor o escanéalo con el botón Escanear.'
+                            : 'Prueba otro serial, responsable o quita el filtro activo.'}
+                        </p>
+                      </div>
+                      {items.length === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openCreate()}
+                          className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-sky-500/20 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                          Agregar primer monitor
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              {filtered.map((m, idx) => (
+                <tr
+                  key={m.id}
+                  onClick={() => openEdit(m)}
+                  className="hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <td className="px-5 py-3.5 whitespace-nowrap">
+                    <span className="inline-flex items-center justify-center min-w-[2rem] rounded-lg bg-slate-100 border border-slate-200/80 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
+                      {m.identificacion ?? idx + 1}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 font-mono text-[13px] font-semibold text-slate-900 whitespace-nowrap">
+                    {m.serial}
+                  </td>
+                  <td className="px-5 py-3.5">
+                    <EstadoCondicionBadge estado={m.estado} detalle={m.detalle_estado} />
+                  </td>
+                  <td className="px-5 py-3.5 font-medium text-slate-900">
+                    <ResponsableCell value={m.responsable} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
-        <span>
-          Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
-          <strong className="text-slate-800">{items.length}</strong> monitores en avería
-        </span>
-        <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-500">
+          <span>
+            Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
+            <strong className="text-slate-800">{items.length}</strong> monitores en avería
+          </span>
+          <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
+        </div>
       </div>
 
       <dialog

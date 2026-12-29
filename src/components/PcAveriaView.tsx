@@ -52,6 +52,20 @@ function normalizeStr(v: string): string {
 
 const numCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
+const MODELOS_PC = [
+  'ELITEDESK 705 G3',
+  'ELITEDESK 705 G4',
+  'PROBOOK 645 G3',
+  'PROBOOK 445 G7',
+  'HP PROBOOK 440 G8',
+  'HP PROBOOK 445 G8',
+  'HP PRODESK 400 G6 DM',
+  'HP PROBOOK 445 G10',
+  'LENOVO V14 G4 IRU',
+  'PRO SFF 400 G9',
+  'PROBOOK 445R G6',
+] as const;
+
 export function PcAveriaView({
   items,
   allComponents,
@@ -341,13 +355,21 @@ export function PcAveriaView({
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Modelo</label>
-              <input
-                type="text"
+              <select
                 value={modelo}
                 onChange={(e) => setModelo(e.target.value)}
-                placeholder="Ej. HP EliteDesk 705 G4"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase"
+              >
+                <option value="">Seleccionar modelo...</option>
+                {modelo && !MODELOS_PC.includes(modelo.toUpperCase() as (typeof MODELOS_PC)[number]) && (
+                  <option value={modelo}>{modelo.toUpperCase()}</option>
+                )}
+                {MODELOS_PC.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">

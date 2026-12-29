@@ -307,6 +307,76 @@ export function useMonitoresAveriaStore(
     [grupos, pcsAveria, refreshGrupos, pushToast]
   );
 
+  const linkComponentsBatch = useCallback(
+    async (members: Array<{ tipo: TipoComponenteRelacion; id: string }>) => {
+      const uniqueMap = new Map<string, { tipo: TipoComponenteRelacion; id: string }>();
+      for (const m of members) {
+        uniqueMap.set(`${m.tipo}:${m.id}`, m);
+      }
+      const unique = Array.from(uniqueMap.values());
+      if (unique.length < 2) return true;
+
+      try {
+        const { data: liveRows, error: fetchErr } = await supabase
+          .from('componente_grupos')
+          .select('*');
+        if (fetchErr) throw fetchErr;
+        const rows = (liveRows ?? []) as ComponenteGrupoRow[];
+
+        const existingGroupIds: string[] = [];
+        for (const m of unique) {
+          const found = rows.find((r) => r.tipo === m.tipo && r.item_id === m.id);
+          if (found && !existingGroupIds.includes(found.grupo_id)) {
+            existingGroupIds.push(found.grupo_id);
+          }
+        }
+
+        const targetGrupoId = existingGroupIds[0] ?? crypto.randomUUID();
+
+        // Merge any secondary groups into targetGrupoId
+        for (const otherGroupId of existingGroupIds.slice(1)) {
+          const { error: mergeErr } = await supabase
+            .from('componente_grupos')
+            .update({ grupo_id: targetGrupoId })
+            .eq('grupo_id', otherGroupId);
+          if (mergeErr) throw mergeErr;
+        }
+
+        const toInsert = unique
+          .filter((m) => !rows.some((r) => r.tipo === m.tipo && r.item_id === m.id))
+          .map((m) => ({ grupo_id: targetGrupoId, tipo: m.tipo, item_id: m.id }));
+
+        if (toInsert.length > 0) {
+          const { error: insErr } = await supabase.from('componente_grupos').insert(toInsert);
+          if (insErr) throw insErr;
+        }
+
+        const pcMember = unique.find((m) => m.tipo === 'pc');
+        const hasCar = unique.some((m) => m.tipo === 'cargador');
+        if (pcMember && hasCar) {
+          const { data: upd } = await supabase
+            .from('pc_averia')
+            .update({ serial_cargador: 'SI TIENE' })
+            .eq('id', pcMember.id)
+            .select('*')
+            .single();
+          if (upd) {
+            setPcsAveria((prev) =>
+              prev.map((p) => (p.id === pcMember.id ? (upd as PcAveriaItem) : p))
+            );
+          }
+        }
+
+        await refreshGrupos();
+        return true;
+      } catch (err) {
+        pushToast('error', `No se pudieron vincular los componentes: ${(err as Error).message}`);
+        return false;
+      }
+    },
+    [refreshGrupos, pushToast]
+  );
+
   const unlinkComponent = useCallback(
     async (tipo: TipoComponenteRelacion, itemId: string, silent = false) => {
       const own = grupos.find((g) => g.tipo === tipo && g.item_id === itemId);
@@ -603,6 +673,7 @@ export function useMonitoresAveriaStore(
     loading,
     getRelatedComponents,
     linkComponents,
+    linkComponentsBatch,
     unlinkComponent,
     createMonitor,
     updateMonitor,

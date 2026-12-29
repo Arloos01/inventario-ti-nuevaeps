@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import ExcelJS from 'exceljs';
 import type {
   ActiveTab,
@@ -41,6 +41,7 @@ import { AdminMonitoresView } from './components/AdminMonitoresView';
 import { AdminCargadoresView } from './components/AdminCargadoresView';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import {
+  getMoveDestination,
   isScanTargetTab,
   ScannedActionModal,
   type ExistingScanMatch,
@@ -48,6 +49,12 @@ import {
   type ScannedItemDetail,
   type ScanTargetTab,
 } from './components/ScannedActionModal';
+import { isResponsableDesconocido } from './components/ResponsableField';
+import type {
+  DestinationComplement,
+  DestinationLookup,
+  TransferKind,
+} from './lib/transferLogic';
 import type { TipoComponenteRelacion } from './types/inventory';
 
 export default function App() {
@@ -112,6 +119,167 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  const createDestinationLookup = useCallback(
+    (destination: 'bodega' | 'administrativo'): DestinationLookup => {
+      if (destination === 'bodega') {
+        return {
+          findByKindAndSerial(kind: TransferKind, serial: string) {
+            const norm = serial.trim().toUpperCase();
+            if (!norm) return null;
+
+            let id: string | null = null;
+            let matchedSerial = norm;
+            if (kind === 'pc') {
+              const row = extraStore.pcsAveria.find(
+                (p) => p.serial_pc.trim().toUpperCase() === norm
+              );
+              if (!row) return null;
+              id = row.id;
+              matchedSerial = row.serial_pc;
+            } else if (kind === 'monitor') {
+              const row = extraStore.monitores.find(
+                (m) => m.serial.trim().toUpperCase() === norm
+              );
+              if (!row) return null;
+              id = row.id;
+              matchedSerial = row.serial;
+            } else {
+              const row = extraStore.cargadores.find(
+                (c) => c.serial.trim().toUpperCase() === norm
+              );
+              if (!row) return null;
+              id = row.id;
+              matchedSerial = row.serial;
+            }
+
+            const rels = extraStore.getRelatedComponents(kind, id);
+            const complements: DestinationComplement[] = rels.map((r) => ({
+              kind:
+                r.tipo === 'periferico'
+                  ? r.etiquetaTipo === 'Teclado'
+                    ? 'teclado'
+                    : 'mouse'
+                  : r.tipo,
+              id: r.id,
+              serial: r.serial,
+              label: r.etiquetaTipo,
+            }));
+            return { kind, id, serial: matchedSerial, complements };
+          },
+        };
+      }
+
+      return {
+        findByKindAndSerial(kind: TransferKind, serial: string) {
+          const norm = serial.trim().toUpperCase();
+          if (!norm) return null;
+
+          if (kind === 'pc') {
+            const row = adminStore.edificioEquipos.find(
+              (p) => (p.serial_cpu ?? '').trim().toUpperCase() === norm
+            );
+            if (!row) return null;
+            const complements: DestinationComplement[] = [
+              ...adminStore.monitores
+                .filter((m) => m.pc_id === row.id)
+                .map((m) => ({
+                  kind: 'monitor' as const,
+                  id: m.id,
+                  serial: m.serial,
+                  label: 'Monitor',
+                })),
+              ...adminStore.cargadores
+                .filter((c) => c.pc_id === row.id)
+                .map((c) => ({
+                  kind: 'cargador' as const,
+                  id: c.id,
+                  serial: c.serial,
+                  label: 'Cargador',
+                })),
+            ];
+            return { kind, id: row.id, serial: row.serial_cpu ?? norm, complements };
+          }
+
+          if (kind === 'monitor') {
+            const row = adminStore.monitores.find(
+              (m) => m.serial.trim().toUpperCase() === norm
+            );
+            if (!row) return null;
+            const linkedPc = row.pc_id
+              ? adminStore.edificioEquipos.find((p) => p.id === row.pc_id)
+              : null;
+            const complements: DestinationComplement[] = [];
+            if (linkedPc) {
+              if (linkedPc.serial_cpu) {
+                complements.push({
+                  kind: 'pc',
+                  id: linkedPc.id,
+                  serial: linkedPc.serial_cpu,
+                  label: 'PC',
+                });
+              }
+              for (const c of adminStore.cargadores.filter((car) => car.pc_id === linkedPc.id)) {
+                complements.push({
+                  kind: 'cargador',
+                  id: c.id,
+                  serial: c.serial,
+                  label: 'Cargador',
+                });
+              }
+            }
+            return { kind, id: row.id, serial: row.serial, complements };
+          }
+
+          const row = adminStore.cargadores.find(
+            (c) => c.serial.trim().toUpperCase() === norm
+          );
+          if (!row) return null;
+          const linkedPc = row.pc_id
+            ? adminStore.edificioEquipos.find((p) => p.id === row.pc_id)
+            : null;
+          const complements: DestinationComplement[] = [];
+          if (linkedPc) {
+            if (linkedPc.serial_cpu) {
+              complements.push({
+                kind: 'pc',
+                id: linkedPc.id,
+                serial: linkedPc.serial_cpu,
+                label: 'PC',
+              });
+            }
+            for (const m of adminStore.monitores.filter((mon) => mon.pc_id === linkedPc.id)) {
+              complements.push({
+                kind: 'monitor',
+                id: m.id,
+                serial: m.serial,
+                label: 'Monitor',
+              });
+            }
+          }
+          return { kind, id: row.id, serial: row.serial, complements };
+        },
+      };
+    },
+    [
+      extraStore.pcsAveria,
+      extraStore.monitores,
+      extraStore.cargadores,
+      extraStore.getRelatedComponents,
+      adminStore.edificioEquipos,
+      adminStore.monitores,
+      adminStore.cargadores,
+    ]
+  );
+
+  const scannedMoveDest = scannedPrompt?.existingMatch
+    ? getMoveDestination(scannedPrompt.existingMatch.item.tab)
+    : null;
+
+  const scannedDestinationLookup = useMemo<DestinationLookup | null>(() => {
+    if (!scannedMoveDest) return null;
+    return createDestinationLookup(scannedMoveDest);
+  }, [scannedMoveDest, createDestinationLookup]);
 
   if (authLoading) {
     return (
@@ -518,10 +686,7 @@ export default function App() {
       .filter((d): d is ScannedItemDetail => d !== null);
   }
 
-  function findExistingBySerial(serial: string): ExistingScanMatch | null {
-    const normalized = serial.trim().toUpperCase();
-    if (!normalized) return null;
-
+  function findExistingInBodega(normalized: string): ExistingScanMatch | null {
     const pc = extraStore.pcsAveria.find((p) => p.serial_pc.trim().toUpperCase() === normalized);
     if (pc) {
       const item = buildScannedDetail('pc', pc.id);
@@ -561,6 +726,44 @@ export default function App() {
         related: [],
       };
     }
+    return null;
+  }
+
+  function buildAdminPcRelated(
+    pcId: string,
+    excludeTab?: 'admin_monitores' | 'admin_cargadores',
+    excludeId?: string
+  ): ScannedItemDetail[] {
+    const mons = adminStore.monitores
+      .filter((m) => m.pc_id === pcId && !(excludeTab === 'admin_monitores' && m.id === excludeId))
+      .map((m) => ({
+        tab: 'admin_monitores' as const,
+        tabLabel: 'Monitores (Administrativo)',
+        etiquetaTipo: 'Monitor' as const,
+        id: m.id,
+        serial: m.serial,
+        responsable: m.responsable,
+        piso: m.piso,
+        detalleEstado: m.observacion,
+        cmdb: m.cmdb,
+      }));
+    const cars = adminStore.cargadores
+      .filter((c) => c.pc_id === pcId && !(excludeTab === 'admin_cargadores' && c.id === excludeId))
+      .map((c) => ({
+        tab: 'admin_cargadores' as const,
+        tabLabel: 'Cargadores (Administrativo)',
+        etiquetaTipo: 'Cargador' as const,
+        id: c.id,
+        serial: c.serial,
+        responsable: c.responsable,
+        piso: c.piso,
+        detalleEstado: c.observacion,
+        cmdb: c.cmdb,
+      }));
+    return [...mons, ...cars];
+  }
+
+  function findExistingInAdmin(normalized: string): ExistingScanMatch | null {
     const admMon = adminStore.monitores.find((m) => m.serial.trim().toUpperCase() === normalized);
     if (admMon) {
       const linkedPc = admMon.pc_id
@@ -595,6 +798,7 @@ export default function App() {
                 detalleEstado: linkedPc.observacion,
                 cmdb: linkedPc.cmdb,
               },
+              ...buildAdminPcRelated(linkedPc.id, 'admin_monitores', admMon.id),
             ]
           : [],
       };
@@ -632,6 +836,7 @@ export default function App() {
                 detalleEstado: linkedPc.observacion,
                 cmdb: linkedPc.cmdb,
               },
+              ...buildAdminPcRelated(linkedPc.id, 'admin_cargadores', admCar.id),
             ]
           : [],
       };
@@ -644,12 +849,6 @@ export default function App() {
     );
     if (adm) {
       const isMun = adm.sede === 'municipios_atlantico';
-      const linkedMons = isMun
-        ? []
-        : adminStore.monitores.filter((m) => m.pc_id === adm.id);
-      const linkedCars = isMun
-        ? []
-        : adminStore.cargadores.filter((c) => c.pc_id === adm.id);
       return {
         item: {
           tab: isMun ? 'admin_municipios' : 'admin_edificio',
@@ -665,33 +864,20 @@ export default function App() {
           detalleEstado: adm.observacion,
           cmdb: adm.cmdb,
         },
-        related: [
-          ...linkedMons.map((m) => ({
-            tab: 'admin_monitores' as const,
-            tabLabel: 'Monitores (Administrativo)',
-            etiquetaTipo: 'Monitor' as const,
-            id: m.id,
-            serial: m.serial,
-            responsable: m.responsable,
-            piso: m.piso,
-            detalleEstado: m.observacion,
-            cmdb: m.cmdb,
-          })),
-          ...linkedCars.map((c) => ({
-            tab: 'admin_cargadores' as const,
-            tabLabel: 'Cargadores (Administrativo)',
-            etiquetaTipo: 'Cargador' as const,
-            id: c.id,
-            serial: c.serial,
-            responsable: c.responsable,
-            piso: c.piso,
-            detalleEstado: c.observacion,
-            cmdb: c.cmdb,
-          })),
-        ],
+        related: isMun ? [] : buildAdminPcRelated(adm.id),
       };
     }
     return null;
+  }
+
+  function findExistingBySerial(serial: string): ExistingScanMatch | null {
+    const normalized = serial.trim().toUpperCase();
+    if (!normalized) return null;
+
+    if (area === 'administrativo') {
+      return findExistingInAdmin(normalized) ?? findExistingInBodega(normalized);
+    }
+    return findExistingInBodega(normalized) ?? findExistingInAdmin(normalized);
   }
 
   function handleGlobalScanDetected(serial: string) {
@@ -722,214 +908,390 @@ export default function App() {
     return String(Math.max(maxNum, list.length) + 1);
   }
 
+  function pickBetterResponsable(
+    destVal: string | null | undefined,
+    srcVal: string | null | undefined
+  ): string | undefined {
+    const destEmpty = !destVal?.trim() || isResponsableDesconocido(destVal);
+    const srcValid = Boolean(srcVal?.trim()) && !isResponsableDesconocido(srcVal);
+    return destEmpty && srcValid ? srcVal!.trim() : undefined;
+  }
+
   async function handleMoveScannedItem(params: MoveScannedParams) {
-    const { item, destination, estadoBodega, pisoAdmin, includeRelated, related } = params;
-    const toMove: ScannedItemDetail[] = includeRelated ? [item, ...related] : [item];
+    const { item, destination, estadoBodega, pisoAdmin, analysis } = params;
+    const executable = analysis.actions.filter((a) => a.action !== 'conflict_blocked');
+    const blockedCount = analysis.actions.length - executable.length;
+    if (executable.length === 0) return;
+
+    const lookup = createDestinationLookup(destination);
+    let createdCount = 0;
+    let mergedCount = 0;
 
     if (destination === 'bodega') {
-      // Track newly created Bodega items so we can re-link them if multiple were moved together
-      const createdBodega: Array<{ tipo: TipoComponenteRelacion; id: string }> = [];
+      const destMembers: Array<{ tipo: TipoComponenteRelacion; id: string }> = [];
       let nextPcNum = Number(nextNumericId(extraStore.pcsAveria));
       let nextMonNum = Number(nextNumericId(extraStore.monitores));
       let nextCarNum = Number(nextNumericId(extraStore.cargadores));
       let firstDestTab: ActiveTab | null = null;
-      let firstDestId: string | null = null;
+      const movedAdminPcIds = new Set(
+        executable.filter((a) => a.node.tab === 'admin_edificio').map((a) => a.node.id)
+      );
+      const removedAdminCarIds = new Set<string>();
+      const orphanedPcIdsToCheck = new Set<string>();
 
-      for (const entry of toMove) {
-        if (entry.tab === 'admin_edificio') {
-          const src = adminStore.edificioEquipos.find((p) => p.id === entry.id);
+      for (const act of executable) {
+        const { node, action, destId } = act;
+        if (node.tab === 'admin_edificio') {
+          const src = adminStore.edificioEquipos.find((p) => p.id === node.id);
           if (!src || !src.serial_cpu) continue;
           const hasCar =
             adminStore.cargadores.some((c) => c.pc_id === src.id) ||
             ((src.serial_cargador ?? '').trim().toUpperCase() !== '' &&
               (src.serial_cargador ?? '').trim().toUpperCase() !== 'NO TIENE');
-          const detalle =
-            estadoBodega === 'FUNCIONAL_CON_DETALLE'
-              ? src.observacion || 'TRASLADADO DESDE ADMINISTRATIVO'
-              : src.observacion || null;
-          const created = await extraStore.createPcAveria({
-            identificacion: String(nextPcNum++),
-            serial_pc: src.serial_cpu,
-            marca_modelo: src.modelo,
-            serial_cargador: hasCar ? 'SI TIENE' : 'NO TIENE',
-            responsable: src.responsable,
-            estado: estadoBodega,
-            detalle_estado: detalle,
-          });
-          if (!created) continue;
-          await adminStore.deleteAdminEquipo(src.id);
-          createdBodega.push({ tipo: 'pc', id: created.id });
-          if (!firstDestTab) {
-            firstDestTab = 'pc_averia';
-            firstDestId = created.id;
+
+          if (action === 'merge_and_delete_source' && destId) {
+            const destPc = extraStore.pcsAveria.find((p) => p.id === destId);
+            if (destPc) {
+              const patch: Partial<typeof destPc> = {};
+              if (!destPc.marca_modelo?.trim() && src.modelo?.trim()) {
+                patch.marca_modelo = src.modelo;
+              }
+              const betterResp = pickBetterResponsable(destPc.responsable, src.responsable);
+              if (betterResp) patch.responsable = betterResp;
+              if (!destPc.detalle_estado?.trim() && src.observacion?.trim() && src.observacion.trim().toUpperCase() !== 'OK') {
+                patch.detalle_estado = src.observacion;
+              }
+              if (hasCar && (destPc.serial_cargador ?? '').trim().toUpperCase() !== 'SI TIENE') {
+                patch.serial_cargador = 'SI TIENE';
+              }
+              if (Object.keys(patch).length > 0) {
+                await extraStore.updatePcAveria(destPc.id, patch);
+              }
+            }
+            const deleted = await adminStore.deleteAdminEquipo(src.id);
+            if (!deleted) continue;
+            mergedCount += 1;
+            destMembers.push({ tipo: 'pc', id: destId });
+            if (!firstDestTab) firstDestTab = 'pc_averia';
+          } else {
+            const detalle =
+              estadoBodega === 'FUNCIONAL_CON_DETALLE'
+                ? src.observacion || 'TRASLADADO DESDE ADMINISTRATIVO'
+                : src.observacion && src.observacion.trim().toUpperCase() !== 'OK'
+                  ? src.observacion
+                  : null;
+            const created = await extraStore.createPcAveria({
+              identificacion: String(nextPcNum++),
+              serial_pc: src.serial_cpu,
+              marca_modelo: src.modelo,
+              serial_cargador: hasCar ? 'SI TIENE' : 'NO TIENE',
+              responsable: src.responsable,
+              estado: estadoBodega,
+              detalle_estado: detalle,
+            });
+            if (!created) continue;
+            await adminStore.deleteAdminEquipo(src.id);
+            createdCount += 1;
+            destMembers.push({ tipo: 'pc', id: created.id });
+            if (!firstDestTab) firstDestTab = 'pc_averia';
           }
-        } else if (entry.tab === 'admin_monitores') {
-          const src = adminStore.monitores.find((m) => m.id === entry.id);
+        } else if (node.tab === 'admin_monitores') {
+          const src = adminStore.monitores.find((m) => m.id === node.id);
           if (!src) continue;
-          const detalle =
-            estadoBodega === 'FUNCIONAL_CON_DETALLE'
-              ? src.observacion || 'TRASLADADO DESDE ADMINISTRATIVO'
-              : src.observacion || null;
-          const created = await extraStore.createMonitor({
-            identificacion: String(nextMonNum++),
-            serial: src.serial,
-            responsable: src.responsable,
-            estado: estadoBodega,
-            detalle_estado: detalle,
-          });
-          if (!created) continue;
-          await adminStore.deleteAdminMonitor(src.id);
-          createdBodega.push({ tipo: 'monitor', id: created.id });
-          if (!firstDestTab) {
-            firstDestTab = 'monitores';
-            firstDestId = created.id;
+          if (action === 'merge_and_delete_source' && destId) {
+            const destMon = extraStore.monitores.find((m) => m.id === destId);
+            if (destMon) {
+              const patch: Partial<typeof destMon> = {};
+              const betterResp = pickBetterResponsable(destMon.responsable, src.responsable);
+              if (betterResp) patch.responsable = betterResp;
+              if (!destMon.detalle_estado?.trim() && src.observacion?.trim() && src.observacion.trim().toUpperCase() !== 'OK') {
+                patch.detalle_estado = src.observacion;
+              }
+              if (Object.keys(patch).length > 0) {
+                await extraStore.updateMonitor(destMon.id, patch);
+              }
+            }
+            const deleted = await adminStore.deleteAdminMonitor(src.id);
+            if (!deleted) continue;
+            mergedCount += 1;
+            destMembers.push({ tipo: 'monitor', id: destId });
+            if (!firstDestTab) firstDestTab = 'monitores';
+          } else {
+            const detalle =
+              estadoBodega === 'FUNCIONAL_CON_DETALLE'
+                ? src.observacion || 'TRASLADADO DESDE ADMINISTRATIVO'
+                : src.observacion && src.observacion.trim().toUpperCase() !== 'OK'
+                  ? src.observacion
+                  : null;
+            const created = await extraStore.createMonitor({
+              identificacion: String(nextMonNum++),
+              serial: src.serial,
+              responsable: src.responsable,
+              estado: estadoBodega,
+              detalle_estado: detalle,
+            });
+            if (!created) continue;
+            await adminStore.deleteAdminMonitor(src.id);
+            createdCount += 1;
+            destMembers.push({ tipo: 'monitor', id: created.id });
+            if (!firstDestTab) firstDestTab = 'monitores';
           }
-        } else if (entry.tab === 'admin_cargadores') {
-          const src = adminStore.cargadores.find((c) => c.id === entry.id);
+        } else if (node.tab === 'admin_cargadores') {
+          const src = adminStore.cargadores.find((c) => c.id === node.id);
           if (!src) continue;
-          const detalle =
-            estadoBodega === 'FUNCIONAL_CON_DETALLE'
-              ? src.observacion || 'TRASLADADO DESDE ADMINISTRATIVO'
-              : src.observacion || null;
-          const created = await extraStore.createCargador({
-            identificacion: String(nextCarNum++),
-            serial: src.serial,
-            responsable: src.responsable,
-            estado: estadoBodega,
-            detalle_estado: detalle,
-          });
-          if (!created) continue;
-          await adminStore.deleteAdminCargador(src.id);
-          createdBodega.push({ tipo: 'cargador', id: created.id });
-          if (!firstDestTab) {
-            firstDestTab = 'cargadores';
-            firstDestId = created.id;
+          if (action === 'merge_and_delete_source' && destId) {
+            const destCar = extraStore.cargadores.find((c) => c.id === destId);
+            if (destCar) {
+              const patch: Partial<typeof destCar> = {};
+              const betterResp = pickBetterResponsable(destCar.responsable, src.responsable);
+              if (betterResp) patch.responsable = betterResp;
+              if (!destCar.detalle_estado?.trim() && src.observacion?.trim() && src.observacion.trim().toUpperCase() !== 'OK') {
+                patch.detalle_estado = src.observacion;
+              }
+              if (Object.keys(patch).length > 0) {
+                await extraStore.updateCargador(destCar.id, patch);
+              }
+            }
+            const deleted = await adminStore.deleteAdminCargador(src.id);
+            if (!deleted) continue;
+            mergedCount += 1;
+            removedAdminCarIds.add(src.id);
+            if (src.pc_id && !movedAdminPcIds.has(src.pc_id)) {
+              orphanedPcIdsToCheck.add(src.pc_id);
+            }
+            destMembers.push({ tipo: 'cargador', id: destId });
+            if (!firstDestTab) firstDestTab = 'cargadores';
+          } else {
+            const detalle =
+              estadoBodega === 'FUNCIONAL_CON_DETALLE'
+                ? src.observacion || 'TRASLADADO DESDE ADMINISTRATIVO'
+                : src.observacion && src.observacion.trim().toUpperCase() !== 'OK'
+                  ? src.observacion
+                  : null;
+            const created = await extraStore.createCargador({
+              identificacion: String(nextCarNum++),
+              serial: src.serial,
+              responsable: src.responsable,
+              estado: estadoBodega,
+              detalle_estado: detalle,
+            });
+            if (!created) continue;
+            await adminStore.deleteAdminCargador(src.id);
+            createdCount += 1;
+            removedAdminCarIds.add(src.id);
+            if (src.pc_id && !movedAdminPcIds.has(src.pc_id)) {
+              orphanedPcIdsToCheck.add(src.pc_id);
+            }
+            destMembers.push({ tipo: 'cargador', id: created.id });
+            if (!firstDestTab) firstDestTab = 'cargadores';
           }
         }
       }
 
-      if (createdBodega.length > 1) {
-        const anchor = createdBodega[0];
-        for (let i = 1; i < createdBodega.length; i++) {
-          await extraStore.linkComponents(
-            anchor.tipo,
-            anchor.id,
-            createdBodega[i].tipo,
-            createdBodega[i].id
-          );
+      // If an Admin cargador was moved out while its PC stayed in Admin with no other cargador, mark NO TIENE
+      for (const pcId of orphanedPcIdsToCheck) {
+        const stillHasAnother = adminStore.cargadores.some(
+          (c) => c.pc_id === pcId && !removedAdminCarIds.has(c.id)
+        );
+        if (!stillHasAnother) {
+          await adminStore.updateAdminEquipo(pcId, { serial_cargador: 'NO TIENE' });
         }
       }
 
-      if (firstDestTab && firstDestId) {
+      // Also include any matching complement already in Bodega so newly moved items link to the group
+      for (const matched of analysis.matchingComplements) {
+        const existingDest = lookup.findByKindAndSerial(matched.kind, matched.serial);
+        if (existingDest) {
+          destMembers.push({ tipo: matched.kind, id: existingDest.id });
+        }
+      }
+
+      if (destMembers.length > 1) {
+        await extraStore.linkComponentsBatch(destMembers);
+      }
+
+      if ((createdCount > 0 || mergedCount > 0) && firstDestTab) {
         setScannedPrompt(null);
         setArea('bodega');
         setActiveTab(firstDestTab);
-        store.pushToast(
-          'success',
-          createdBodega.length > 1
-            ? `${createdBodega.length} componentes trasladados a Bodega.`
-            : `${item.serial} trasladado a Bodega.`
-        );
+        const parts: string[] = [];
+        if (mergedCount > 0) parts.push(`${mergedCount} duplicado(s) limpiado(s)`);
+        if (createdCount > 0) parts.push(`${createdCount} componente(s) pasado(s) a Bodega`);
+        if (blockedCount > 0) parts.push(`${blockedCount} en conflicto sin sobrescribir`);
+        store.pushToast('success', `${parts.join(' · ')}.`);
       }
       return;
     }
 
     // destination === 'administrativo'
-    let createdAdminPcId: string | null = null;
-    const createdAdminMonIds: string[] = [];
-    const createdAdminCarIds: string[] = [];
+    let targetAdminPcId: string | null = null;
+    const targetAdminMonIds: string[] = [];
+    const targetAdminCarIds: string[] = [];
     let firstAdminTab: AdminTab | null = null;
-    let movedCount = 0;
 
-    // Move PC first so monitors/chargers moved with it can link directly to createdAdminPcId
-    const sortedToMove = [...toMove].sort((a, b) =>
-      a.tab === 'pc_averia' ? -1 : b.tab === 'pc_averia' ? 1 : 0
+    // Move/merge PC first so monitors/chargers link directly to targetAdminPcId
+    const sortedExecutable = [...executable].sort((a, b) =>
+      a.node.tab === 'pc_averia' ? -1 : b.node.tab === 'pc_averia' ? 1 : 0
     );
 
-    for (const entry of sortedToMove) {
-      if (entry.tab === 'pc_averia') {
-        const src = extraStore.pcsAveria.find((p) => p.id === entry.id);
+    for (const act of sortedExecutable) {
+      const { node, action, destId } = act;
+      if (node.tab === 'pc_averia') {
+        const src = extraStore.pcsAveria.find((p) => p.id === node.id);
         if (!src) continue;
-        const isPortatil = /PROBOOK|LENOVO|V14|PORTATIL/i.test(src.marca_modelo ?? '');
         const hasCar =
           extraStore.getRelatedComponents('pc', src.id).some((r) => r.tipo === 'cargador') ||
           ((src.serial_cargador ?? '').trim().toUpperCase() !== '' &&
             (src.serial_cargador ?? '').trim().toUpperCase() !== 'NO TIENE');
-        const created = await adminStore.createAdminEquipo({
-          sede: 'edificio_administrativo',
-          tipo: isPortatil ? 'PORTATIL' : 'ESCRITORIO',
-          modelo: src.marca_modelo,
-          serial_cpu: src.serial_pc,
-          serial_monitor: null,
-          serial_cargador: hasCar ? 'SI TIENE' : 'NO TIENE',
-          responsable: src.responsable,
-          agrupacion: 'BARRANQUILLA REGIONAL',
-          piso: pisoAdmin || null,
-          observacion: src.detalle_estado || 'OK',
-          cmdb: null,
-          otro_responsable: null,
-        });
-        if (!created) continue;
-        await extraStore.deletePcAveria(src.id);
-        createdAdminPcId = created.id;
-        movedCount += 1;
-        if (!firstAdminTab) firstAdminTab = 'admin_edificio';
-      } else if (entry.tab === 'monitores') {
-        const src = extraStore.monitores.find((m) => m.id === entry.id);
+
+        if (action === 'merge_and_delete_source' && destId) {
+          const destPc = adminStore.edificioEquipos.find((p) => p.id === destId);
+          if (destPc) {
+            const patch: Partial<typeof destPc> = {};
+            if (!destPc.modelo?.trim() && src.marca_modelo?.trim()) {
+              patch.modelo = src.marca_modelo;
+            }
+            const betterResp = pickBetterResponsable(destPc.responsable, src.responsable);
+            if (betterResp) patch.responsable = betterResp;
+            if (!destPc.piso?.trim() && pisoAdmin) {
+              patch.piso = pisoAdmin;
+            }
+            if (hasCar && (destPc.serial_cargador ?? '').trim().toUpperCase() !== 'SI TIENE') {
+              patch.serial_cargador = 'SI TIENE';
+            }
+            if (Object.keys(patch).length > 0) {
+              await adminStore.updateAdminEquipo(destPc.id, patch);
+            }
+          }
+          const deleted = await extraStore.deletePcAveria(src.id);
+          if (!deleted) continue;
+          targetAdminPcId = destId;
+          mergedCount += 1;
+          if (!firstAdminTab) firstAdminTab = 'admin_edificio';
+        } else {
+          const isPortatil = /PROBOOK|LENOVO|V14|PORTATIL/i.test(src.marca_modelo ?? '');
+          const created = await adminStore.createAdminEquipo({
+            sede: 'edificio_administrativo',
+            tipo: isPortatil ? 'PORTATIL' : 'ESCRITORIO',
+            modelo: src.marca_modelo,
+            serial_cpu: src.serial_pc,
+            serial_monitor: null,
+            serial_cargador: hasCar ? 'SI TIENE' : 'NO TIENE',
+            responsable: src.responsable,
+            agrupacion: 'BARRANQUILLA REGIONAL',
+            piso: pisoAdmin || null,
+            observacion: src.detalle_estado || 'OK',
+            cmdb: null,
+            otro_responsable: null,
+          });
+          if (!created) continue;
+          await extraStore.deletePcAveria(src.id);
+          targetAdminPcId = created.id;
+          createdCount += 1;
+          if (!firstAdminTab) firstAdminTab = 'admin_edificio';
+        }
+      } else if (node.tab === 'monitores') {
+        const src = extraStore.monitores.find((m) => m.id === node.id);
         if (!src) continue;
-        const created = await adminStore.createAdminMonitor({
-          serial: src.serial,
-          responsable: src.responsable,
-          piso: pisoAdmin || null,
-          observacion: src.detalle_estado || 'OK',
-          cmdb: null,
-          pc_id: createdAdminPcId,
-        });
-        if (!created) continue;
-        await extraStore.deleteMonitor(src.id);
-        createdAdminMonIds.push(created.id);
-        movedCount += 1;
-        if (!firstAdminTab) firstAdminTab = 'admin_monitores';
-      } else if (entry.tab === 'cargadores') {
-        const src = extraStore.cargadores.find((c) => c.id === entry.id);
+        if (action === 'merge_and_delete_source' && destId) {
+          const destMon = adminStore.monitores.find((m) => m.id === destId);
+          if (destMon) {
+            const patch: Partial<typeof destMon> = {};
+            const betterResp = pickBetterResponsable(destMon.responsable, src.responsable);
+            if (betterResp) patch.responsable = betterResp;
+            if (!destMon.piso?.trim() && pisoAdmin) patch.piso = pisoAdmin;
+            if (Object.keys(patch).length > 0) {
+              await adminStore.updateAdminMonitor(destMon.id, patch);
+            }
+          }
+          const deleted = await extraStore.deleteMonitor(src.id);
+          if (!deleted) continue;
+          targetAdminMonIds.push(destId);
+          mergedCount += 1;
+          if (!firstAdminTab) firstAdminTab = 'admin_monitores';
+        } else {
+          const created = await adminStore.createAdminMonitor({
+            serial: src.serial,
+            responsable: src.responsable,
+            piso: pisoAdmin || null,
+            observacion: src.detalle_estado || 'OK',
+            cmdb: null,
+            pc_id: targetAdminPcId,
+          });
+          if (!created) continue;
+          await extraStore.deleteMonitor(src.id);
+          targetAdminMonIds.push(created.id);
+          createdCount += 1;
+          if (!firstAdminTab) firstAdminTab = 'admin_monitores';
+        }
+      } else if (node.tab === 'cargadores') {
+        const src = extraStore.cargadores.find((c) => c.id === node.id);
         if (!src) continue;
-        const created = await adminStore.createAdminCargador({
-          serial: src.serial,
-          responsable: src.responsable,
-          piso: pisoAdmin || null,
-          observacion: src.detalle_estado || 'OK',
-          cmdb: null,
-          pc_id: createdAdminPcId,
-        });
-        if (!created) continue;
-        await extraStore.deleteCargador(src.id);
-        createdAdminCarIds.push(created.id);
-        movedCount += 1;
-        if (!firstAdminTab) firstAdminTab = 'admin_cargadores';
+        if (action === 'merge_and_delete_source' && destId) {
+          const destCar = adminStore.cargadores.find((c) => c.id === destId);
+          if (destCar) {
+            const patch: Partial<typeof destCar> = {};
+            const betterResp = pickBetterResponsable(destCar.responsable, src.responsable);
+            if (betterResp) patch.responsable = betterResp;
+            if (!destCar.piso?.trim() && pisoAdmin) patch.piso = pisoAdmin;
+            if (Object.keys(patch).length > 0) {
+              await adminStore.updateAdminCargador(destCar.id, patch);
+            }
+          }
+          const deleted = await extraStore.deleteCargador(src.id);
+          if (!deleted) continue;
+          targetAdminCarIds.push(destId);
+          mergedCount += 1;
+          if (!firstAdminTab) firstAdminTab = 'admin_cargadores';
+        } else {
+          const created = await adminStore.createAdminCargador({
+            serial: src.serial,
+            responsable: src.responsable,
+            piso: pisoAdmin || null,
+            observacion: src.detalle_estado || 'OK',
+            cmdb: null,
+            pc_id: targetAdminPcId,
+          });
+          if (!created) continue;
+          await extraStore.deleteCargador(src.id);
+          targetAdminCarIds.push(created.id);
+          createdCount += 1;
+          if (!firstAdminTab) firstAdminTab = 'admin_cargadores';
+        }
       }
     }
 
-    if (createdAdminPcId && createdAdminMonIds.length > 0) {
-      for (const mid of createdAdminMonIds) {
-        await adminStore.linkAdminMonitorToPc(mid, createdAdminPcId);
-      }
-    }
-    if (createdAdminPcId && createdAdminCarIds.length > 0) {
-      for (const cid of createdAdminCarIds) {
-        await adminStore.linkAdminCargadorToPc(cid, createdAdminPcId);
+    // If no PC was moved directly, check if a matching PC already exists in Admin to link moved children
+    if (!targetAdminPcId) {
+      const matchedPc = analysis.matchingComplements.find((m) => m.kind === 'pc');
+      if (matchedPc) {
+        const existingPc = lookup.findByKindAndSerial('pc', matchedPc.serial);
+        if (existingPc) targetAdminPcId = existingPc.id;
       }
     }
 
-    if (movedCount > 0 && firstAdminTab) {
+    if (targetAdminPcId && targetAdminMonIds.length > 0) {
+      for (const mid of targetAdminMonIds) {
+        await adminStore.linkAdminMonitorToPc(mid, targetAdminPcId);
+      }
+    }
+    if (targetAdminPcId && targetAdminCarIds.length > 0) {
+      for (const cid of targetAdminCarIds) {
+        await adminStore.linkAdminCargadorToPc(cid, targetAdminPcId);
+      }
+    }
+
+    if ((createdCount > 0 || mergedCount > 0) && firstAdminTab) {
       setScannedPrompt(null);
       setArea('administrativo');
       setAdminTab(firstAdminTab);
-      store.pushToast(
-        'success',
-        movedCount > 1
-          ? `${movedCount} componentes trasladados a Edificio Administrativo.`
-          : `${item.serial} trasladado a Edificio Administrativo.`
-      );
+      const parts: string[] = [];
+      if (mergedCount > 0) parts.push(`${mergedCount} duplicado(s) limpiado(s)`);
+      if (createdCount > 0) {
+        parts.push(`${createdCount} componente(s) pasado(s) a Edificio Administrativo`);
+      }
+      if (blockedCount > 0) parts.push(`${blockedCount} en conflicto sin sobrescribir`);
+      store.pushToast('success', `${parts.join(' · ')} (${item.serial}).`);
     }
   }
 
@@ -1313,6 +1675,7 @@ export default function App() {
       <ScannedActionModal
         serial={scannedPrompt?.serial ?? null}
         existingMatch={scannedPrompt?.existingMatch ?? null}
+        destinationLookup={scannedDestinationLookup}
         currentTab={area === 'administrativo' ? adminTab : activeTab}
         onOpenExisting={(target) => {
           setScannedPrompt(null);

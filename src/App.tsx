@@ -14,6 +14,7 @@ import type {
 import { triggerExcelDownload } from './lib/excelService';
 import { ESTADO_CONDICION_LABELS, normalizeEstadoCondicion } from './lib/condicionLogic';
 import { useAuth } from './hooks/useAuth';
+import { useTheme } from './hooks/useTheme';
 import { useInventoryStore } from './hooks/useInventoryStore';
 import { useCasosStore } from './hooks/useCasosStore';
 import { useMonitoresAveriaStore } from './hooks/useMonitoresAveriaStore';
@@ -42,6 +43,7 @@ import {
 import type { TipoComponenteRelacion } from './types/inventory';
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const { session, user, loading: authLoading, error: authError, signIn, signOut } = useAuth();
   const store = useInventoryStore(Boolean(session));
   const casosStore = useCasosStore(Boolean(session), store.pushToast);
@@ -465,6 +467,8 @@ export default function App() {
         counts={counts}
         userEmail={user.email ?? 'usuario'}
         realtimeConnected={store.realtimeConnected}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenScanner={() => setScannerOpen(true)}
         onCreateNew={handleCreateNew}

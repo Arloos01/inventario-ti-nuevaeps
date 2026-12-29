@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   BatteryCharging,
-  Building2,
   ChevronRight,
   Download,
   Headphones,
@@ -14,6 +13,7 @@ import {
   Mouse,
   PanelLeftClose,
   PanelLeftOpen,
+  PcCase,
   Phone,
   Plus,
   Printer,
@@ -36,6 +36,7 @@ interface AppShellProps {
   onSelectAdminTab: (tab: AdminTab) => void;
   adminCounts: {
     edificio: number;
+    monitores: number;
     municipios: number;
   };
   counts: {
@@ -145,28 +146,46 @@ export function AppShell({
     area === 'administrativo'
       ? adminTab === 'admin_municipios'
         ? 'Nuevo registro'
-        : 'Nuevo equipo'
+        : adminTab === 'admin_monitores'
+          ? 'Nuevo monitor'
+          : 'Nuevo PC'
       : createLabelMap[activeTab] ?? 'Nuevo registro';
 
   const activeNavLabel =
     area === 'administrativo'
       ? adminTab === 'admin_municipios'
         ? 'Municipios Atlántico'
-        : 'Edificio Administrativo'
+        : adminTab === 'admin_monitores'
+          ? 'Monitores'
+          : 'PC'
       : allBodegaNav.find((item) => item.id === activeTab)?.label ?? 'Bodega';
 
-  const adminNavItems: Array<{
+  const adminEquiposNav: Array<{
     id: AdminTab;
     label: string;
-    icon: typeof Building2;
+    icon: typeof PcCase;
     badge: number;
   }> = [
     {
       id: 'admin_edificio',
-      label: 'Edificio Administrativo',
-      icon: Building2,
+      label: 'PC',
+      icon: PcCase,
       badge: adminCounts.edificio,
     },
+    {
+      id: 'admin_monitores',
+      label: 'Monitores',
+      icon: Monitor,
+      badge: adminCounts.monitores,
+    },
+  ];
+
+  const adminSedesNav: Array<{
+    id: AdminTab;
+    label: string;
+    icon: typeof MapPin;
+    badge: number;
+  }> = [
     {
       id: 'admin_municipios',
       label: 'Municipios Atlántico',
@@ -330,6 +349,71 @@ export function AppShell({
                     dockCollapsed ? 'lg:hidden' : 'hidden lg:block'
                   } px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500`}
                 >
+                  Equipos
+                </div>
+                <div
+                  className={`flex lg:flex-col shrink-0 ${
+                    dockCollapsed ? 'lg:gap-2 gap-1' : 'gap-1'
+                  }`}
+                >
+                  {adminEquiposNav.map((item) => {
+                    const Icon = item.icon;
+                    const active = adminTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onSelectAdminTab(item.id)}
+                        title={`${item.label} (${item.badge})`}
+                        aria-label={`${item.label} (${item.badge})`}
+                        className={`group relative flex items-center rounded-xl transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                          dockCollapsed
+                            ? 'lg:w-11 lg:h-11 lg:mx-auto lg:p-0 lg:justify-center px-3 py-2 gap-2'
+                            : 'justify-between gap-2.5 px-3 py-2.5'
+                        } text-[13px] font-medium ${
+                          active
+                            ? 'bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/25'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`${
+                              dockCollapsed ? 'lg:w-[19px] lg:h-[19px]' : ''
+                            } w-4 h-4 shrink-0 transition-transform group-hover:scale-105 ${
+                              active ? 'text-white' : 'text-slate-500 group-hover:text-sky-600'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className={dockCollapsed ? 'lg:hidden truncate' : 'truncate'}>
+                            {item.label}
+                          </span>
+                        </span>
+                        <span
+                          className={`${
+                            dockCollapsed ? 'lg:hidden' : ''
+                          } rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums shrink-0 ${
+                            active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {item.badge.toLocaleString('es-CO')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className={`hidden lg:block my-2 border-t border-slate-200/80 ${
+                    dockCollapsed ? 'mx-2' : ''
+                  }`}
+                />
+
+                <div
+                  className={`${
+                    dockCollapsed ? 'lg:hidden' : 'hidden lg:block'
+                  } px-3 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500`}
+                >
                   Sedes
                 </div>
                 <div
@@ -337,7 +421,7 @@ export function AppShell({
                     dockCollapsed ? 'lg:gap-2 gap-1' : 'gap-1'
                   }`}
                 >
-                  {adminNavItems.map((item) => {
+                  {adminSedesNav.map((item) => {
                     const Icon = item.icon;
                     const active = adminTab === item.id;
                     return (

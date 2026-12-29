@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
-  Building2,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
   Clock,
   Laptop,
   Layers,
+  Link2,
   MapPin,
   Monitor,
   PcCase,
@@ -16,7 +19,12 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import type { AdminEquipoInput, AdminEquipoItem, AdminSede } from '../types/inventory';
+import type {
+  AdminEquipoInput,
+  AdminEquipoItem,
+  AdminMonitorItem,
+  AdminSede,
+} from '../types/inventory';
 import { ResponsableCell, ResponsableField } from './ResponsableField';
 import { SerialInputWithScan } from './SerialInputWithScan';
 import { findDuplicateSerial } from '../lib/serialValidation';
@@ -24,6 +32,8 @@ import { findDuplicateSerial } from '../lib/serialValidation';
 interface AdminEquiposViewProps {
   sede: AdminSede;
   items: AdminEquipoItem[];
+  monitores?: AdminMonitorItem[];
+  onLinkMonitor?: (monitorId: string, pcId: string | null) => Promise<boolean>;
   onCreate: (input: AdminEquipoInput) => Promise<AdminEquipoItem | null>;
   onUpdate: (
     id: string,
@@ -39,7 +49,21 @@ interface AdminEquiposViewProps {
 }
 
 type StatusFilter = 'all' | 'ok' | 'novedad' | 'sin_dato';
-type TipoFilter = 'all' | 'ESCRITORIO' | 'PORTATIL' | 'PANTALLA';
+type TipoFilter = 'all' | 'ESCRITORIO' | 'PORTATIL';
+type SortKey =
+  | 'agrupacion'
+  | 'tipo'
+  | 'modelo'
+  | 'serial_cpu'
+  | 'serial_monitor'
+  | 'serial_cargador'
+  | 'responsable'
+  | 'piso'
+  | 'observacion'
+  | 'cmdb';
+type SortDir = 'asc' | 'desc';
+
+const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
 const MODELOS_PREDEFINIDOS = [
   'HP ELITEDESK 705 G3',
@@ -89,14 +113,6 @@ function TipoBadge({ tipo }: { tipo: string | null }) {
       </span>
     );
   }
-  if (t === 'PANTALLA') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 whitespace-nowrap">
-        <Monitor className="w-3 h-3" aria-hidden="true" />
-        PANTALLA
-      </span>
-    );
-  }
   if (t === 'ESCRITORIO') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 whitespace-nowrap">
@@ -112,17 +128,9 @@ function TipoBadge({ tipo }: { tipo: string | null }) {
   );
 }
 
-function ObservacionCell({ observacion, cmdb }: { observacion: string | null; cmdb?: string | null }) {
+function ObservacionCell({ observacion }: { observacion: string | null }) {
   const obs = (observacion ?? '').trim().toUpperCase();
   if (!obs) return <span className="text-slate-400">—</span>;
-  if (obs === 'OK' && !(cmdb ?? '').trim()) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-        OK
-      </span>
-    );
-  }
   if (obs === 'OK') {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
@@ -148,6 +156,8 @@ function ObservacionCell({ observacion, cmdb }: { observacion: string | null; cm
 export function AdminEquiposView({
   sede,
   items,
+  monitores = [],
+  onLinkMonitor,
   onCreate,
   onUpdate,
   onDelete,
@@ -163,6 +173,8 @@ export function AdminEquiposView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [tipoFilter, setTipoFilter] = useState<TipoFilter>('all');
   const [ubicacionFilter, setUbicacionFilter] = useState('all');
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminEquipoItem | null>(null);
@@ -181,6 +193,9 @@ export function AdminEquiposView({
   const [observacion, setObservacion] = useState('');
   const [cmdb, setCmdb] = useState('');
   const [otroResponsable, setOtroResponsable] = useState('');
+  const [pendingMonitorIds, setPendingMonitorIds] = useState<string[]>([]);
+  const [monQuery, setMonQuery] = useState('');
+  const [showMonList, setShowMonList] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Reset filters when switching sede
@@ -189,6 +204,7 @@ export function AdminEquiposView({
     setStatusFilter('all');
     setTipoFilter('all');
     setUbicacionFilter('all');
+    setSortKey(null);
   }, [sede]);
 
   const prevTrigger = useRef(externalCreateTrigger);
@@ -238,6 +254,9 @@ export function AdminEquiposView({
     setObservacion('OK');
     setCmdb('');
     setOtroResponsable('');
+    setPendingMonitorIds([]);
+    setMonQuery('');
+    setShowMonList(false);
     setModalOpen(true);
   }
 
@@ -258,13 +277,61 @@ export function AdminEquiposView({
     setObservacion(row.observacion ?? '');
     setCmdb(row.cmdb ?? '');
     setOtroResponsable(row.otro_responsable ?? '');
+    setPendingMonitorIds([]);
+    setMonQuery('');
+    setShowMonList(false);
     setModalOpen(true);
+  }
+
+  function toggleSort(key: SortKey) {
+    if (sortKey !== key) {
+      setSortKey(key);
+      setSortDir('asc');
+    } else if (sortDir === 'asc') {
+      setSortDir('desc');
+    } else {
+      setSortKey(null);
+    }
+  }
+
+  function SortIcon({ col }: { col: SortKey }) {
+    if (sortKey !== col) {
+      return <ArrowUpDown className="w-3 h-3 text-slate-400 opacity-60 shrink-0" aria-hidden="true" />;
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp className="w-3 h-3 text-sky-600 shrink-0" aria-hidden="true" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-sky-600 shrink-0" aria-hidden="true" />
+    );
   }
 
   const duplicateCpu = useMemo(() => {
     if (!serialCpu.trim()) return null;
     return findDuplicateSerial(items, (i) => i.serial_cpu ?? '', serialCpu, editing?.id);
   }, [items, serialCpu, editing?.id]);
+
+  // Linked monitors for PC (in Edificio Administrativo)
+  const linkedMonitors = useMemo(() => {
+    if (isMunicipios) return [];
+    if (editing) return monitores.filter((m) => m.pc_id === editing.id);
+    return monitores.filter((m) => pendingMonitorIds.includes(m.id));
+  }, [isMunicipios, editing, monitores, pendingMonitorIds]);
+
+  const availableMonitors = useMemo(() => {
+    if (isMunicipios) return [];
+    const linkedSet = new Set(linkedMonitors.map((m) => m.id));
+    const tokens = normalizeStr(monQuery).split(/\s+/).filter(Boolean);
+    const pool = monitores.filter((m) => !linkedSet.has(m.id));
+    if (tokens.length === 0) return pool.slice(0, 10);
+    return pool
+      .filter((m) => {
+        const hay = normalizeStr(
+          [m.serial, m.responsable, m.piso ? `piso ${m.piso}` : null].filter(Boolean).join(' ')
+        );
+        return tokens.every((t) => hay.includes(t));
+      })
+      .slice(0, 10);
+  }, [isMunicipios, monitores, linkedMonitors, monQuery]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -276,7 +343,7 @@ export function AdminEquiposView({
         tipo: tipo.trim() || null,
         modelo: modelo.trim() || null,
         serial_cpu: serialCpu.trim() || null,
-        serial_monitor: serialMonitor.trim() || null,
+        serial_monitor: isMunicipios ? serialMonitor.trim() || null : editing?.serial_monitor ?? null,
         serial_cargador: serialCargador.trim() || null,
         responsable: responsable.trim() || null,
         agrupacion: agrupacion.trim() || (isMunicipios ? null : 'BARRANQUILLA REGIONAL'),
@@ -291,6 +358,11 @@ export function AdminEquiposView({
       } else {
         const created = await onCreate(payload);
         if (!created) return;
+        if (!isMunicipios && onLinkMonitor && pendingMonitorIds.length > 0) {
+          for (const mid of pendingMonitorIds) {
+            await onLinkMonitor(mid, created.id);
+          }
+        }
       }
       setModalOpen(false);
     } finally {
@@ -317,12 +389,12 @@ export function AdminEquiposView({
       const val = isMunicipios ? item.agrupacion : item.piso;
       if (val && val.trim()) set.add(val.trim().toUpperCase());
     }
-    return [...set].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+    return [...set].sort((a, b) => collator.compare(a, b));
   }, [items, isMunicipios]);
 
   const filtered = useMemo(() => {
     const tokens = normalizeStr(search).split(/\s+/).filter(Boolean);
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       if (statusFilter !== 'all' && classifyStatus(item, isMunicipios) !== statusFilter) {
         return false;
       }
@@ -339,7 +411,7 @@ export function AdminEquiposView({
           item.tipo,
           item.modelo,
           item.serial_cpu,
-          item.serial_monitor,
+          isMunicipios ? item.serial_monitor : null,
           item.serial_cargador,
           item.responsable,
           item.agrupacion,
@@ -353,7 +425,19 @@ export function AdminEquiposView({
       );
       return tokens.every((t) => hay.includes(t));
     });
-  }, [items, isMunicipios, search, statusFilter, tipoFilter, ubicacionFilter]);
+
+    if (!sortKey) return list;
+
+    return [...list].sort((a, b) => {
+      const va = (a[sortKey] ?? '').trim();
+      const vb = (b[sortKey] ?? '').trim();
+      if (!va && !vb) return 0;
+      if (!va) return 1;
+      if (!vb) return -1;
+      const cmp = collator.compare(va, vb);
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [items, isMunicipios, search, statusFilter, tipoFilter, ubicacionFilter, sortKey, sortDir]);
 
   const kpiCards: Array<{
     key: StatusFilter;
@@ -366,7 +450,7 @@ export function AdminEquiposView({
   }> = [
     {
       key: 'all',
-      label: 'Total registros',
+      label: isMunicipios ? 'Total registros' : 'Total PCs',
       count: stats.total,
       icon: Layers,
       activeClass: 'border-sky-500/80 ring-2 ring-sky-500/20',
@@ -402,6 +486,28 @@ export function AdminEquiposView({
     },
   ];
 
+  const columns: Array<{ key: SortKey; label: string }> = isMunicipios
+    ? [
+        { key: 'agrupacion', label: 'Municipio' },
+        { key: 'tipo', label: 'Tipo' },
+        { key: 'modelo', label: 'Modelo' },
+        { key: 'serial_cpu', label: 'Serial CPU' },
+        { key: 'serial_monitor', label: 'Serial Monitor' },
+        { key: 'responsable', label: 'Responsable' },
+        { key: 'observacion', label: 'Observación' },
+        { key: 'cmdb', label: 'CMDB / Otro Resp.' },
+      ]
+    : [
+        { key: 'tipo', label: 'Tipo' },
+        { key: 'modelo', label: 'Modelo' },
+        { key: 'serial_cpu', label: 'Serial CPU' },
+        { key: 'serial_cargador', label: 'Cargador' },
+        { key: 'responsable', label: 'Responsable' },
+        { key: 'piso', label: 'Piso' },
+        { key: 'observacion', label: 'Observación' },
+        { key: 'cmdb', label: 'CMDB' },
+      ];
+
   return (
     <div className="space-y-5">
       {/* Section Hero Header */}
@@ -417,17 +523,17 @@ export function AdminEquiposView({
             {isMunicipios ? (
               <MapPin className="w-5 h-5" aria-hidden="true" />
             ) : (
-              <Building2 className="w-5 h-5" aria-hidden="true" />
+              <PcCase className="w-5 h-5" aria-hidden="true" />
             )}
           </div>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-              {isMunicipios ? 'Municipios Atlántico' : 'Edificio Administrativo'}
+              {isMunicipios ? 'Municipios Atlántico' : 'PC'}
             </h1>
             <p className="text-xs text-slate-500">
               {isMunicipios
                 ? 'Control de equipos y responsables en municipios del Atlántico'
-                : 'Barranquilla Regional · Equipos por piso, seriales, responsables y CMDB'}
+                : 'Edificio Administrativo · Escritorios y portátiles por piso (monitores relacionados al hacer clic)'}
             </p>
           </div>
         </div>
@@ -439,7 +545,6 @@ export function AdminEquiposView({
               { id: 'all', label: 'Todos' },
               { id: 'ESCRITORIO', label: 'Escritorio' },
               { id: 'PORTATIL', label: 'Portátil' },
-              ...(!isMunicipios ? [{ id: 'PANTALLA', label: 'Pantalla' }] : []),
             ] as Array<{ id: TipoFilter; label: string }>
           ).map((opt) => (
             <button
@@ -524,7 +629,7 @@ export function AdminEquiposView({
               placeholder={
                 isMunicipios
                   ? 'Buscar por municipio, serial CPU, monitor, modelo, responsable u observación...'
-                  : 'Buscar por serial CPU, monitor, cargador, modelo, piso, responsable, CMDB u observación...'
+                  : 'Buscar por serial CPU, cargador, modelo, piso, responsable, CMDB u observación...'
               }
               className="w-full pl-10 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/40"
             />
@@ -544,73 +649,53 @@ export function AdminEquiposView({
             ))}
           </select>
 
-          {(statusFilter !== 'all' || tipoFilter !== 'all' || ubicacionFilter !== 'all') && (
+          {(statusFilter !== 'all' ||
+            tipoFilter !== 'all' ||
+            ubicacionFilter !== 'all' ||
+            sortKey !== null) && (
             <button
               type="button"
               onClick={() => {
                 setStatusFilter('all');
                 setTipoFilter('all');
                 setUbicacionFilter('all');
+                setSortKey(null);
               }}
               className="text-xs font-semibold text-sky-700 hover:underline px-2 py-1 cursor-pointer"
             >
-              Limpiar filtros
+              Limpiar
             </button>
           )}
         </div>
 
         <div className="table-wrapper max-h-[66vh]">
-          <table className="w-full min-w-[960px] border-separate border-spacing-0 text-left text-xs">
+          <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left text-xs">
             <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <tr>
-                {isMunicipios && (
-                  <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                    Municipio
+                {columns.map((col) => (
+                  <th key={col.key} scope="col" className="border-b border-slate-200 px-4 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(col.key)}
+                      className="inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-slate-900 cursor-pointer whitespace-nowrap"
+                    >
+                      <span>{col.label}</span>
+                      <SortIcon col={col.key} />
+                    </button>
                   </th>
-                )}
-                <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                  Tipo
-                </th>
-                <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                  Modelo
-                </th>
-                <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                  Serial CPU
-                </th>
-                <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                  Serial Monitor
-                </th>
-                {!isMunicipios && (
-                  <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                    Cargador
-                  </th>
-                )}
-                <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                  Responsable
-                </th>
-                {!isMunicipios && (
-                  <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                    Piso
-                  </th>
-                )}
-                <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                  Observación
-                </th>
-                <th scope="col" className="border-b border-slate-200 px-4 py-3.5">
-                  {isMunicipios ? 'CMDB / Otro Resp.' : 'CMDB'}
-                </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={isMunicipios ? 8 : 9} className="px-6 py-16 text-center">
+                  <td colSpan={columns.length} className="px-6 py-16 text-center">
                     <div className="natural-case flex flex-col items-center justify-center max-w-sm mx-auto space-y-3">
                       <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700">
                         {isMunicipios ? (
                           <MapPin className="w-7 h-7" aria-hidden="true" />
                         ) : (
-                          <Building2 className="w-7 h-7" aria-hidden="true" />
+                          <PcCase className="w-7 h-7" aria-hidden="true" />
                         )}
                       </div>
                       <div className="space-y-1">
@@ -662,10 +747,11 @@ export function AdminEquiposView({
                   <td className="px-4 py-3.5 font-mono text-[13px] font-semibold text-slate-900 whitespace-nowrap">
                     {item.serial_cpu ?? '—'}
                   </td>
-                  <td className="px-4 py-3.5 font-mono text-slate-700 whitespace-nowrap">
-                    {item.serial_monitor ?? '—'}
-                  </td>
-                  {!isMunicipios && (
+                  {isMunicipios ? (
+                    <td className="px-4 py-3.5 font-mono text-slate-700 whitespace-nowrap">
+                      {item.serial_monitor ?? '—'}
+                    </td>
+                  ) : (
                     <td className="px-4 py-3.5 font-mono text-slate-700 whitespace-nowrap">
                       {item.serial_cargador ?? '—'}
                     </td>
@@ -685,7 +771,7 @@ export function AdminEquiposView({
                     </td>
                   )}
                   <td className="px-4 py-3.5">
-                    <ObservacionCell observacion={item.observacion} cmdb={item.cmdb} />
+                    <ObservacionCell observacion={item.observacion} />
                   </td>
                   <td className="px-4 py-3.5 text-slate-700 max-w-[220px]">
                     <div className="space-y-0.5 break-words">
@@ -711,7 +797,11 @@ export function AdminEquiposView({
             Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
             <strong className="text-slate-800">{items.length}</strong> registros
           </span>
-          <span>Haz clic en cualquier fila para editar o eliminar</span>
+          <span>
+            {isMunicipios
+              ? 'Haz clic en cualquier fila para editar o eliminar · Clic en columnas para ordenar'
+              : 'Haz clic en cualquier fila para editar, ver/relacionar monitor o eliminar · Clic en columnas para ordenar'}
+          </span>
         </div>
       </div>
 
@@ -728,10 +818,10 @@ export function AdminEquiposView({
           <div className="flex items-center justify-between bg-slate-900 text-white px-5 py-4 shrink-0">
             <h2 className="text-sm font-bold truncate">
               {editing
-                ? `Editar equipo · ${editing.serial_cpu ?? editing.serial_monitor ?? editing.responsable ?? ''}`
+                ? `Editar PC · ${editing.serial_cpu ?? editing.responsable ?? ''}`
                 : isMunicipios
                   ? 'Nuevo registro · Municipios Atlántico'
-                  : 'Nuevo equipo · Edificio Administrativo'}
+                  : 'Nuevo PC · Edificio Administrativo'}
             </h2>
             <button
               type="button"
@@ -753,8 +843,7 @@ export function AdminEquiposView({
                 >
                   <option value="ESCRITORIO">ESCRITORIO</option>
                   <option value="PORTATIL">PORTÁTIL</option>
-                  <option value="PANTALLA">PANTALLA</option>
-                  <option value="">SIN ASIGNAR</option>
+                  {isMunicipios && <option value="">SIN ASIGNAR</option>}
                 </select>
               </div>
 
@@ -800,7 +889,7 @@ export function AdminEquiposView({
                 value={serialCpu}
                 onChange={setSerialCpu}
                 required={false}
-                placeholder="Ej. MXL8232QLR (opcional si es solo pantalla)"
+                placeholder="Ej. MXL8232QLR"
                 scanTitle="Escanear serial CPU"
               />
               {duplicateCpu && (
@@ -811,7 +900,7 @@ export function AdminEquiposView({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {isMunicipios ? (
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Serial Monitor</label>
                 <SerialInputWithScan
@@ -822,20 +911,18 @@ export function AdminEquiposView({
                   scanTitle="Escanear serial Monitor"
                 />
               </div>
-
-              {!isMunicipios && (
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Serial Cargador</label>
-                  <SerialInputWithScan
-                    value={serialCargador}
-                    onChange={setSerialCargador}
-                    required={false}
-                    placeholder="Solo portátiles / Mini PC"
-                    scanTitle="Escanear serial Cargador"
-                  />
-                </div>
-              )}
-            </div>
+            ) : (
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Serial Cargador</label>
+                <SerialInputWithScan
+                  value={serialCargador}
+                  onChange={setSerialCargador}
+                  required={false}
+                  placeholder="Solo portátiles / Mini PC"
+                  scanTitle="Escanear serial Cargador"
+                />
+              </div>
+            )}
 
             <ResponsableField value={responsable} onChange={setResponsable} />
 
@@ -913,6 +1000,111 @@ export function AdminEquiposView({
                 </div>
               )}
             </div>
+
+            {/* Monitor relacionado (en Edificio Administrativo) */}
+            {!isMunicipios && onLinkMonitor && (
+              <div className="pt-3 mt-3 border-t border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                    <Link2 className="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
+                    Monitor relacionado ({linkedMonitors.length})
+                  </span>
+                  <span className="text-[11px] text-slate-400">Se refleja en Monitores</span>
+                </div>
+
+                {linkedMonitors.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {linkedMonitors.map((m) => (
+                      <div
+                        key={m.id}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 pl-2.5 pr-1.5 py-1.5 max-w-full"
+                      >
+                        <Monitor className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                        <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 shrink-0">
+                          Monitor
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-slate-900 truncate">
+                          {m.serial}
+                        </span>
+                        {m.piso && (
+                          <span className="text-[11px] text-slate-500">· Piso {m.piso}</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editing) void onLinkMonitor(m.id, null);
+                            else setPendingMonitorIds((prev) => prev.filter((id) => id !== m.id));
+                          }}
+                          title="Quitar relación"
+                          className="ml-0.5 p-0.5 rounded-full text-slate-400 hover:text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <div className="relative">
+                    <Search
+                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={monQuery}
+                      onFocus={() => setShowMonList(true)}
+                      onChange={(e) => {
+                        setMonQuery(e.target.value);
+                        setShowMonList(true);
+                      }}
+                      placeholder="Escribe el serial del monitor para relacionar..."
+                      className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                  </div>
+
+                  {(showMonList || monQuery.trim().length > 0) && (
+                    <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-100 shadow-xs">
+                      {availableMonitors.length === 0 ? (
+                        <div className="px-3 py-2.5 text-[11px] text-slate-400 text-center">
+                          No se encontró ningún monitor con “{monQuery}”.
+                        </div>
+                      ) : (
+                        availableMonitors.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              if (editing) void onLinkMonitor(m.id, editing.id);
+                              else setPendingMonitorIds((prev) => [...prev, m.id]);
+                              setMonQuery('');
+                              setShowMonList(false);
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-sky-50 transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Monitor className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                              <span className="font-mono text-xs font-semibold text-slate-900 truncate">
+                                {m.serial}
+                              </span>
+                              <span className="text-[11px] text-slate-500 truncate">
+                                {[m.responsable, m.piso ? `Piso ${m.piso}` : null]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-semibold text-sky-600 shrink-0">
+                              Seleccionar
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 shrink-0">

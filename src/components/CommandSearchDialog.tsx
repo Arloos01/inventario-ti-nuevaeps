@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type {
   AdminEquipoItem,
+  AdminMonitorItem,
   CargadorItem,
   CasoExterno,
   Impresora,
@@ -29,6 +30,7 @@ interface CommandSearchDialogProps {
   open: boolean;
   onClose: () => void;
   adminEquipos: AdminEquipoItem[];
+  adminMonitores: AdminMonitorItem[];
   soporteExterno: CasoExterno[];
   monitores: MonitorItem[];
   pcsAveria: PcAveriaItem[];
@@ -37,6 +39,7 @@ interface CommandSearchDialogProps {
   impresoras: Impresora[];
   telefonos: TelefonoFijo[];
   onSelectAdminEquipo: (item: AdminEquipoItem) => void;
+  onSelectAdminMonitor: (item: AdminMonitorItem) => void;
   onSelectSoporteExterno: () => void;
   onSelectMonitor: () => void;
   onSelectPcAveria: () => void;
@@ -57,6 +60,7 @@ export function CommandSearchDialog({
   open,
   onClose,
   adminEquipos,
+  adminMonitores,
   soporteExterno,
   monitores,
   pcsAveria,
@@ -65,6 +69,7 @@ export function CommandSearchDialog({
   impresoras,
   telefonos,
   onSelectAdminEquipo,
+  onSelectAdminMonitor,
   onSelectSoporteExterno,
   onSelectMonitor,
   onSelectPcAveria,
@@ -94,6 +99,7 @@ export function CommandSearchDialog({
     if (tokens.length === 0) {
       return {
         adminEquipos: adminEquipos.slice(0, 5),
+        adminMonitores: adminMonitores.slice(0, 4),
         soporteExterno: soporteExterno.slice(0, 5),
         monitores: monitores.slice(0, 4),
         pcsAveria: pcsAveria.slice(0, 4),
@@ -126,6 +132,15 @@ export function CommandSearchDialog({
         return tokens.every((tk) => hay.includes(tk));
       })
       .slice(0, 10);
+
+    const adminMonMatches = adminMonitores
+      .filter((m) => {
+        const hay = normalizeStr(
+          [m.serial, m.responsable, m.piso, m.observacion, m.cmdb].filter(Boolean).join(' ')
+        );
+        return tokens.every((tk) => hay.includes(tk));
+      })
+      .slice(0, 8);
 
     const carMatches = cargadores
       .filter((c) => {
@@ -229,6 +244,7 @@ export function CommandSearchDialog({
 
     return {
       adminEquipos: adminMatches,
+      adminMonitores: adminMonMatches,
       soporteExterno: extMatches,
       monitores: monMatches,
       pcsAveria: pcMatches,
@@ -240,6 +256,7 @@ export function CommandSearchDialog({
   }, [
     query,
     adminEquipos,
+    adminMonitores,
     soporteExterno,
     monitores,
     pcsAveria,
@@ -251,6 +268,7 @@ export function CommandSearchDialog({
 
   const totalMatches =
     matches.adminEquipos.length +
+    matches.adminMonitores.length +
     matches.soporteExterno.length +
     matches.monitores.length +
     matches.pcsAveria.length +
@@ -347,6 +365,42 @@ export function CommandSearchDialog({
                 </div>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">
                   {a.sede === 'municipios_atlantico' ? 'Municipio' : 'Edificio'}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {matches.adminMonitores.length > 0 && (
+          <div className="p-2">
+            <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Monitores · Administrativo ({matches.adminMonitores.length})
+            </div>
+            {matches.adminMonitores.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSelectAdminMonitor(m);
+                }}
+                className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-sky-50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <Monitor className="w-4 h-4 text-violet-600 mt-0.5 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-semibold text-slate-900 truncate">
+                      {m.serial}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">
+                      {[m.responsable, m.piso ? `Piso ${m.piso}` : null, m.observacion]
+                        .filter(Boolean)
+                        .join(' · ') || '—'}
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 shrink-0">
+                  Monitor
                 </span>
               </button>
             ))}

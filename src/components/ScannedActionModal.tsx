@@ -26,6 +26,7 @@ export type ScanTargetTab =
   | 'cargadores'
   | 'impresoras'
   | 'admin_edificio'
+  | 'admin_monitores'
   | 'admin_municipios';
 
 export interface ScannedItemDetail {
@@ -112,9 +113,15 @@ const TARGET_OPTIONS: Array<{
   },
   {
     tab: 'admin_edificio',
-    label: 'Edificio Administrativo',
+    label: 'PC (Edificio Administrativo)',
     icon: Building2,
     colorClass: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100',
+  },
+  {
+    tab: 'admin_monitores',
+    label: 'Monitores (Edificio Administrativo)',
+    icon: Monitor,
+    colorClass: 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100',
   },
   {
     tab: 'admin_municipios',
@@ -132,6 +139,7 @@ export function isScanTargetTab(tab: ActiveTab | AdminTab): tab is ScanTargetTab
     tab === 'cargadores' ||
     tab === 'impresoras' ||
     tab === 'admin_edificio' ||
+    tab === 'admin_monitores' ||
     tab === 'admin_municipios'
   );
 }
@@ -413,7 +421,6 @@ export function ScannedActionModal({
                 <ComponentInfoCard detail={existingMatch.item} primary />
 
                 {existingMatch.item.tab !== 'impresoras' &&
-                  existingMatch.item.tab !== 'admin_edificio' &&
                   existingMatch.item.tab !== 'admin_municipios' && (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">

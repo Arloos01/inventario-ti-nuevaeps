@@ -373,7 +373,27 @@ export type AppArea = 'home' | 'administrativo' | 'bodega';
 
 export type AdminSede = 'edificio_administrativo' | 'municipios_atlantico';
 
-export type AdminTab = 'admin_edificio' | 'admin_municipios';
+export type AdminTab = 'admin_edificio' | 'admin_monitores' | 'admin_municipios';
+
+export interface AdminMonitorItem {
+  id: string;
+  serial: string;
+  responsable: string | null;
+  piso: string | null;
+  observacion: string | null;
+  cmdb: string | null;
+  pc_id: string | null;
+  orden: number;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+  updated_by_email: string | null;
+}
+
+export type AdminMonitorInput = Omit<
+  AdminMonitorItem,
+  'id' | 'orden' | 'created_at' | 'updated_at' | 'updated_by' | 'updated_by_email'
+>;
 
 export interface AdminEquipoItem {
   id: string;

@@ -23,6 +23,7 @@ import {
 } from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
 import { ResponsableCell, ResponsableField } from './ResponsableField';
+import { SerialInputWithScan } from './SerialInputWithScan';
 
 interface PerifericosViewProps {
   items: PerifericoAveriaItem[];
@@ -43,6 +44,10 @@ interface PerifericosViewProps {
   ) => Promise<PerifericoAveriaItem | null>;
   onDelete: (item: PerifericoAveriaItem) => void;
   externalCreateTrigger: number;
+  prefillSerial?: string | null;
+  onConsumedPrefill?: () => void;
+  editItemId?: string | null;
+  onConsumedEdit?: () => void;
 }
 
 function normalizeStr(v: string): string {
@@ -62,6 +67,10 @@ export function PerifericosView({
   onUpdate,
   onDelete,
   externalCreateTrigger,
+  prefillSerial,
+  onConsumedPrefill,
+  editItemId,
+  onConsumedEdit,
 }: PerifericosViewProps) {
   const [search, setSearch] = useState('');
   const [tipoFilter, setTipoFilter] = useState<'all' | TipoPeriferico>('all');
@@ -89,16 +98,33 @@ export function PerifericosView({
   }, [externalCreateTrigger]);
 
   useEffect(() => {
+    if (prefillSerial) {
+      openCreate(prefillSerial);
+      onConsumedPrefill?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillSerial]);
+
+  useEffect(() => {
+    if (editItemId) {
+      const target = items.find((i) => i.id === editItemId);
+      if (target) openEdit(target);
+      onConsumedEdit?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editItemId]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (modalOpen && !dialog.open) dialog.showModal();
     else if (!modalOpen && dialog.open) dialog.close();
   }, [modalOpen]);
 
-  function openCreate() {
+  function openCreate(initialSerial = '') {
     setEditing(null);
     setTipo('Mouse');
-    setSerial('');
+    setSerial(initialSerial);
     setModelo('');
     setResponsable('');
     setEstado('DANADO');
@@ -365,13 +391,11 @@ export function PerifericosView({
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Serial *</label>
-              <input
-                type="text"
-                required
+              <SerialInputWithScan
                 value={serial}
-                onChange={(e) => setSerial(e.target.value)}
+                onChange={setSerial}
                 placeholder="Ej. FCMHH0CQWEADE1"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase"
+                scanTitle="Escanear serial de mouse/teclado"
               />
             </div>
             <div>

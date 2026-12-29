@@ -22,6 +22,7 @@ import {
 } from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
 import { ResponsableCell, ResponsableField } from './ResponsableField';
+import { SerialInputWithScan } from './SerialInputWithScan';
 
 interface CargadoresViewProps {
   items: CargadorItem[];
@@ -42,6 +43,10 @@ interface CargadoresViewProps {
   ) => Promise<CargadorItem | null>;
   onDelete: (item: CargadorItem) => void;
   externalCreateTrigger: number;
+  prefillSerial?: string | null;
+  onConsumedPrefill?: () => void;
+  editItemId?: string | null;
+  onConsumedEdit?: () => void;
 }
 
 function normalizeStr(v: string): string {
@@ -63,6 +68,10 @@ export function CargadoresView({
   onUpdate,
   onDelete,
   externalCreateTrigger,
+  prefillSerial,
+  onConsumedPrefill,
+  editItemId,
+  onConsumedEdit,
 }: CargadoresViewProps) {
   const [search, setSearch] = useState('');
   const [estadoFilter, setEstadoFilter] = useState<'all' | EstadoCondicion>('all');
@@ -98,16 +107,33 @@ export function CargadoresView({
   }, [externalCreateTrigger]);
 
   useEffect(() => {
+    if (prefillSerial) {
+      openCreate(prefillSerial);
+      onConsumedPrefill?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillSerial]);
+
+  useEffect(() => {
+    if (editItemId) {
+      const target = items.find((i) => i.id === editItemId);
+      if (target) openEdit(target);
+      onConsumedEdit?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editItemId]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (modalOpen && !dialog.open) dialog.showModal();
     else if (!modalOpen && dialog.open) dialog.close();
   }, [modalOpen]);
 
-  function openCreate() {
+  function openCreate(initialSerial = '') {
     setEditing(null);
     setNumero(nextNumero);
-    setSerial('');
+    setSerial(initialSerial);
     setResponsable('');
     setEstado('FUNCIONAL');
     setDetalleEstado('');
@@ -307,13 +333,11 @@ export function CargadoresView({
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Serial *</label>
-              <input
-                type="text"
-                required
+              <SerialInputWithScan
                 value={serial}
-                onChange={(e) => setSerial(e.target.value)}
+                onChange={setSerial}
                 placeholder="Ej. WHGRE0BNJE6EOA"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase"
+                scanTitle="Escanear serial del cargador"
               />
             </div>
             <ResponsableField value={responsable} onChange={setResponsable} />

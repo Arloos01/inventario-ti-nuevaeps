@@ -48,3 +48,10 @@ input::placeholder,
 textarea::placeholder {
   text-transform: none;
 }
+
+/* Smooth responsive camera viewfinder for QR / barcode scanner */
+[id^="barcode-reader-"] video {
+  width: 100% !important;
+  object-fit: cover;
+  border-radius: 0.75rem;
+}

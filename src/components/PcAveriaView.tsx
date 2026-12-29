@@ -22,6 +22,7 @@ import {
 } from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
 import { ResponsableCell, ResponsableField } from './ResponsableField';
+import { SerialInputWithScan } from './SerialInputWithScan';
 
 interface PcAveriaViewProps {
   items: PcAveriaItem[];
@@ -42,6 +43,10 @@ interface PcAveriaViewProps {
   ) => Promise<PcAveriaItem | null>;
   onDelete: (item: PcAveriaItem) => void;
   externalCreateTrigger: number;
+  prefillSerial?: string | null;
+  onConsumedPrefill?: () => void;
+  editItemId?: string | null;
+  onConsumedEdit?: () => void;
 }
 
 function normalizeStr(v: string): string {
@@ -79,6 +84,10 @@ export function PcAveriaView({
   onUpdate,
   onDelete,
   externalCreateTrigger,
+  prefillSerial,
+  onConsumedPrefill,
+  editItemId,
+  onConsumedEdit,
 }: PcAveriaViewProps) {
   const [search, setSearch] = useState('');
   const [estadoFilter, setEstadoFilter] = useState<'all' | EstadoCondicion>('all');
@@ -126,16 +135,33 @@ export function PcAveriaView({
   }, [externalCreateTrigger]);
 
   useEffect(() => {
+    if (prefillSerial) {
+      openCreate(prefillSerial);
+      onConsumedPrefill?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillSerial]);
+
+  useEffect(() => {
+    if (editItemId) {
+      const target = items.find((i) => i.id === editItemId);
+      if (target) openEdit(target);
+      onConsumedEdit?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editItemId]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (modalOpen && !dialog.open) dialog.showModal();
     else if (!modalOpen && dialog.open) dialog.close();
   }, [modalOpen]);
 
-  function openCreate() {
+  function openCreate(initialSerial = '') {
     setEditing(null);
     setNumero(nextNumero);
-    setSerialPc('');
+    setSerialPc(initialSerial);
     setModelo('');
     setTieneCargador('NO TIENE');
     setResponsable('');
@@ -367,13 +393,11 @@ export function PcAveriaView({
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Serial *</label>
-              <input
-                type="text"
-                required
+              <SerialInputWithScan
                 value={serialPc}
-                onChange={(e) => setSerialPc(e.target.value)}
+                onChange={setSerialPc}
                 placeholder="Ej. MXL00129BW"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase"
+                scanTitle="Escanear serial del PC"
               />
             </div>
             <div>

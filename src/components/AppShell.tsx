@@ -10,6 +10,7 @@ import {
   Phone,
   Plus,
   Printer,
+  ScanBarcode,
   Search,
   Wifi,
   WifiOff,
@@ -32,6 +33,7 @@ interface AppShellProps {
   userEmail: string;
   realtimeConnected: boolean;
   onOpenSearch: () => void;
+  onOpenScanner: () => void;
   onCreateNew: () => void;
   onExportCurrent: () => void;
   onSignOut: () => void;
@@ -45,6 +47,7 @@ export function AppShell({
   userEmail,
   realtimeConnected,
   onOpenSearch,
+  onOpenScanner,
   onCreateNew,
   onExportCurrent,
   onSignOut,
@@ -181,6 +184,15 @@ export function AppShell({
             </button>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenScanner}
+                title="Escanear código QR o de barras con la cámara"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 px-3 py-2 text-xs font-semibold text-sky-700 transition-colors cursor-pointer"
+              >
+                <ScanBarcode className="w-4 h-4" aria-hidden="true" />
+                Escanear
+              </button>
               <button
                 type="button"
                 onClick={onExportCurrent}

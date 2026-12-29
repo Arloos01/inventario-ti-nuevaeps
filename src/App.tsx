@@ -28,6 +28,13 @@ import { CargadoresView } from './components/CargadoresView';
 import { ImpresorasView } from './components/ImpresorasView';
 import { TelefonosView } from './components/TelefonosView';
 import { ToastContainer } from './components/ToastContainer';
+import { BarcodeScannerModal } from './components/BarcodeScannerModal';
+import {
+  isScanTargetTab,
+  ScannedActionModal,
+  type ExistingScanMatch,
+  type ScanTargetTab,
+} from './components/ScannedActionModal';
 
 export default function App() {
   const { session, user, loading: authLoading, error: authError, signIn, signOut } = useAuth();
@@ -37,6 +44,19 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('monitores');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannedPrompt, setScannedPrompt] = useState<{
+    serial: string;
+    existingMatch: ExistingScanMatch | null;
+  } | null>(null);
+  const [pendingPrefill, setPendingPrefill] = useState<{
+    tab: ScanTargetTab;
+    serial: string;
+  } | null>(null);
+  const [pendingEdit, setPendingEdit] = useState<{
+    tab: ScanTargetTab;
+    id: string;
+  } | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: 'impresora'; item: Impresora }
@@ -268,6 +288,77 @@ export default function App() {
     }
   }
 
+  function findExistingBySerial(serial: string): ExistingScanMatch | null {
+    const normalized = serial.trim().toUpperCase();
+    if (!normalized) return null;
+
+    const pc = extraStore.pcsAveria.find((p) => p.serial_pc.trim().toUpperCase() === normalized);
+    if (pc) {
+      return {
+        tab: 'pc_averia',
+        tabLabel: 'PC en Avería',
+        id: pc.id,
+        serial: pc.serial_pc,
+        detalle: [pc.marca_modelo, pc.responsable].filter(Boolean).join(' · '),
+      };
+    }
+    const mon = extraStore.monitores.find((m) => m.serial.trim().toUpperCase() === normalized);
+    if (mon) {
+      return {
+        tab: 'monitores',
+        tabLabel: 'Monitores en Avería',
+        id: mon.id,
+        serial: mon.serial,
+        detalle: mon.responsable ?? '',
+      };
+    }
+    const per = extraStore.perifericos.find((p) => p.serial.trim().toUpperCase() === normalized);
+    if (per) {
+      return {
+        tab: 'perifericos',
+        tabLabel: 'Mouse y Teclado',
+        id: per.id,
+        serial: per.serial,
+        detalle: [per.tipo, per.modelo, per.responsable].filter(Boolean).join(' · '),
+      };
+    }
+    const car = extraStore.cargadores.find((c) => c.serial.trim().toUpperCase() === normalized);
+    if (car) {
+      return {
+        tab: 'cargadores',
+        tabLabel: 'Cargadores',
+        id: car.id,
+        serial: car.serial,
+        detalle: car.responsable ?? '',
+      };
+    }
+    const imp = store.impresoras.find((i) => i.serial.trim().toUpperCase() === normalized);
+    if (imp) {
+      return {
+        tab: 'impresoras',
+        tabLabel: 'Impresoras',
+        id: imp.id,
+        serial: imp.serial,
+        detalle: [imp.marca_modelo, imp.ip].filter(Boolean).join(' · '),
+      };
+    }
+    return null;
+  }
+
+  function handleGlobalScanDetected(serial: string) {
+    const existing = findExistingBySerial(serial);
+    if (existing) {
+      setScannedPrompt({ serial, existingMatch: existing });
+      return;
+    }
+    if (isScanTargetTab(activeTab)) {
+      setPendingPrefill({ tab: activeTab, serial });
+      store.pushToast('success', `Serial ${serial} escaneado. Completa los datos y guarda.`);
+      return;
+    }
+    setScannedPrompt({ serial, existingMatch: null });
+  }
+
   const counts = {
     soporte_externo: soporteExternoList.length,
     monitores: extraStore.monitores.length,
@@ -287,6 +378,7 @@ export default function App() {
         userEmail={user.email ?? 'usuario'}
         realtimeConnected={store.realtimeConnected}
         onOpenSearch={() => setSearchOpen(true)}
+        onOpenScanner={() => setScannerOpen(true)}
         onCreateNew={handleCreateNew}
         onExportCurrent={handleExportCurrent}
         onSignOut={signOut}
@@ -318,6 +410,10 @@ export default function App() {
                 onUpdate={extraStore.updateMonitor}
                 onDelete={(item) => setDeleteTarget({ kind: 'monitor', item })}
                 externalCreateTrigger={monCreateTrigger}
+                prefillSerial={pendingPrefill?.tab === 'monitores' ? pendingPrefill.serial : null}
+                onConsumedPrefill={() => setPendingPrefill(null)}
+                editItemId={pendingEdit?.tab === 'monitores' ? pendingEdit.id : null}
+                onConsumedEdit={() => setPendingEdit(null)}
               />
             )}
 
@@ -332,6 +428,10 @@ export default function App() {
                 onUpdate={extraStore.updatePcAveria}
                 onDelete={(item) => setDeleteTarget({ kind: 'pc_averia', item })}
                 externalCreateTrigger={pcCreateTrigger}
+                prefillSerial={pendingPrefill?.tab === 'pc_averia' ? pendingPrefill.serial : null}
+                onConsumedPrefill={() => setPendingPrefill(null)}
+                editItemId={pendingEdit?.tab === 'pc_averia' ? pendingEdit.id : null}
+                onConsumedEdit={() => setPendingEdit(null)}
               />
             )}
 
@@ -346,6 +446,10 @@ export default function App() {
                 onUpdate={extraStore.updatePeriferico}
                 onDelete={(item) => setDeleteTarget({ kind: 'periferico', item })}
                 externalCreateTrigger={perCreateTrigger}
+                prefillSerial={pendingPrefill?.tab === 'perifericos' ? pendingPrefill.serial : null}
+                onConsumedPrefill={() => setPendingPrefill(null)}
+                editItemId={pendingEdit?.tab === 'perifericos' ? pendingEdit.id : null}
+                onConsumedEdit={() => setPendingEdit(null)}
               />
             )}
 
@@ -360,6 +464,10 @@ export default function App() {
                 onUpdate={extraStore.updateCargador}
                 onDelete={(item) => setDeleteTarget({ kind: 'cargador', item })}
                 externalCreateTrigger={carCreateTrigger}
+                prefillSerial={pendingPrefill?.tab === 'cargadores' ? pendingPrefill.serial : null}
+                onConsumedPrefill={() => setPendingPrefill(null)}
+                editItemId={pendingEdit?.tab === 'cargadores' ? pendingEdit.id : null}
+                onConsumedEdit={() => setPendingEdit(null)}
               />
             )}
 
@@ -371,6 +479,10 @@ export default function App() {
                 onDelete={(imp) => setDeleteTarget({ kind: 'impresora', item: imp })}
                 onCopyIp={handleCopyIp}
                 externalCreateTrigger={impCreateTrigger}
+                prefillSerial={pendingPrefill?.tab === 'impresoras' ? pendingPrefill.serial : null}
+                onConsumedPrefill={() => setPendingPrefill(null)}
+                editItemId={pendingEdit?.tab === 'impresoras' ? pendingEdit.id : null}
+                onConsumedEdit={() => setPendingEdit(null)}
               />
             )}
 
@@ -459,6 +571,32 @@ export default function App() {
             await extraStore.deleteCargador(deleteTarget.item.id);
           }
         }}
+      />
+
+      <BarcodeScannerModal
+        open={scannerOpen}
+        title="Escanear equipo (QR / barras)"
+        subtitle="Al detectar el serial se abrirá el formulario para completar los datos"
+        onDetected={handleGlobalScanDetected}
+        onClose={() => setScannerOpen(false)}
+      />
+
+      <ScannedActionModal
+        serial={scannedPrompt?.serial ?? null}
+        existingMatch={scannedPrompt?.existingMatch ?? null}
+        currentTab={activeTab}
+        onOpenExisting={(match) => {
+          setScannedPrompt(null);
+          setActiveTab(match.tab);
+          setPendingEdit({ tab: match.tab, id: match.id });
+        }}
+        onCreateInTab={(tab, serial) => {
+          setScannedPrompt(null);
+          setActiveTab(tab);
+          setPendingPrefill({ tab, serial });
+          store.pushToast('success', `Serial ${serial} escaneado. Completa los datos y guarda.`);
+        }}
+        onClose={() => setScannedPrompt(null)}
       />
 
       <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />

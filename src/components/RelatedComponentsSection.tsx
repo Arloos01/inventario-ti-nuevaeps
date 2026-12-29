@@ -1,7 +1,18 @@
 import { useMemo, useState } from 'react';
-import { BatteryCharging, Keyboard, Link2, Monitor, Mouse, Search, Wrench, X } from 'lucide-react';
+import {
+  BatteryCharging,
+  Keyboard,
+  Link2,
+  Monitor,
+  Mouse,
+  ScanBarcode,
+  Search,
+  Wrench,
+  X,
+} from 'lucide-react';
 import type { ComponenteRef, TipoComponenteRelacion } from '../types/inventory';
 import { EstadoCondicionBadge } from './EstadoCondicionControls';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
 
 interface RelatedComponentsSectionProps {
   currentTipo: TipoComponenteRelacion;
@@ -52,6 +63,7 @@ export function RelatedComponentsSection({
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const displayedLinks = currentId ? relatedComponents : pendingLinks;
 
@@ -159,23 +171,45 @@ export function RelatedComponentsSection({
       {/* Search input + instant selectable list */}
       {available.length > 0 ? (
         <div className="space-y-1.5">
-          <div className="relative">
-            <Search
-              className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onFocus={() => setShowList(true)}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setShowList(true);
-              }}
-              placeholder="Escribe el serial del PC, monitor, mouse, teclado o cargador..."
-              className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search
+                className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onFocus={() => setShowList(true)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setShowList(true);
+                }}
+                placeholder="Escribe o escanea el serial para relacionar..."
+                className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              title="Escanear componente para relacionar"
+              aria-label="Escanear componente para relacionar"
+              className="inline-flex items-center justify-center rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 p-2 text-sky-700 shrink-0 cursor-pointer"
+            >
+              <ScanBarcode className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
+
+          <BarcodeScannerModal
+            open={scannerOpen}
+            title="Escanear componente relacionado"
+            subtitle="Escanea el serial del componente para vincularlo"
+            onDetected={(serial) => {
+              setQuery(serial);
+              setShowList(true);
+            }}
+            onClose={() => setScannerOpen(false)}
+          />
 
           {(showList || query.trim().length > 0) && (
             <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-100 shadow-xs">

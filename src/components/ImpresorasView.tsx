@@ -3,6 +3,7 @@ import { Copy, ExternalLink, Pencil, Printer, Search, Trash2, X } from 'lucide-r
 import type { EstadoImpresora, Impresora, ImpresoraInput } from '../types/inventory';
 import { ESTADO_IMPRESORA_LABELS } from '../lib/inventoryLogic';
 import { ImpresoraBadge } from './StatusBadge';
+import { SerialInputWithScan } from './SerialInputWithScan';
 
 interface ImpresorasViewProps {
   impresoras: Impresora[];
@@ -11,6 +12,10 @@ interface ImpresorasViewProps {
   onDelete: (imp: Impresora) => void;
   onCopyIp: (ip: string) => void;
   externalCreateTrigger: number;
+  prefillSerial?: string | null;
+  onConsumedPrefill?: () => void;
+  editItemId?: string | null;
+  onConsumedEdit?: () => void;
 }
 
 export function ImpresorasView({
@@ -20,6 +25,10 @@ export function ImpresorasView({
   onDelete,
   onCopyIp,
   externalCreateTrigger,
+  prefillSerial,
+  onConsumedPrefill,
+  editItemId,
+  onConsumedEdit,
 }: ImpresorasViewProps) {
   const [search, setSearch] = useState('');
   const [pisoFilter, setPisoFilter] = useState('all');
@@ -45,15 +54,32 @@ export function ImpresorasView({
   }, [externalCreateTrigger]);
 
   useEffect(() => {
+    if (prefillSerial) {
+      openCreate(prefillSerial);
+      onConsumedPrefill?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillSerial]);
+
+  useEffect(() => {
+    if (editItemId) {
+      const target = impresoras.find((i) => i.id === editItemId);
+      if (target) openEdit(target);
+      onConsumedEdit?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editItemId]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (modalOpen && !dialog.open) dialog.showModal();
     else if (!modalOpen && dialog.open) dialog.close();
   }, [modalOpen]);
 
-  function openCreate() {
+  function openCreate(initialSerial = '') {
     setEditing(null);
-    setSerial('');
+    setSerial(initialSerial);
     setMarcaModelo('');
     setCodigoRef('');
     setIp('');
@@ -260,15 +286,14 @@ export function ImpresorasView({
             </button>
           </div>
           <div className="p-5 grid grid-cols-2 gap-3 text-sm">
-            <div>
+            <div className="col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">Serial *</label>
-              <input
-                type="text"
-                required
-                autoFocus
+              <SerialInputWithScan
                 value={serial}
-                onChange={(e) => setSerial(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono uppercase"
+                onChange={setSerial}
+                autoFocus
+                inputClassName="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono uppercase"
+                scanTitle="Escanear serial de la impresora"
               />
             </div>
             <div>

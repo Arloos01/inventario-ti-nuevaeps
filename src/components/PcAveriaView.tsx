@@ -21,6 +21,7 @@ import {
   EstadoCondicionFilterBar,
 } from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
+import { ResponsableCell, ResponsableField } from './ResponsableField';
 
 interface PcAveriaViewProps {
   items: PcAveriaItem[];
@@ -312,7 +313,9 @@ export function PcAveriaView({
                   <td className="px-4 py-3">
                     <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} />
                   </td>
-                  <td className="px-4 py-3 font-medium text-slate-900">{p.responsable ?? '—'}</td>
+                  <td className="px-4 py-3 font-medium text-slate-900">
+                    <ResponsableCell value={p.responsable} />
+                  </td>
                 </tr>
               );
             })}
@@ -403,16 +406,7 @@ export function PcAveriaView({
                 <option value="SI TIENE">SÍ TIENE</option>
               </select>
             </div>
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Responsable</label>
-              <input
-                type="text"
-                value={responsable}
-                onChange={(e) => setResponsable(e.target.value)}
-                placeholder="Nombre del responsable"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
+            <ResponsableField value={responsable} onChange={setResponsable} />
 
             <EstadoCondicionField
               estado={estado}

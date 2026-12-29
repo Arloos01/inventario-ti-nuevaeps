@@ -21,6 +21,7 @@ import {
   EstadoCondicionFilterBar,
 } from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
+import { ResponsableCell, ResponsableField } from './ResponsableField';
 
 interface MonitoresViewProps {
   items: MonitorItem[];
@@ -253,7 +254,9 @@ export function MonitoresView({
                 <td className="px-4 py-3">
                   <EstadoCondicionBadge estado={m.estado} detalle={m.detalle_estado} />
                 </td>
-                <td className="px-4 py-3 font-medium text-slate-900">{m.responsable ?? '—'}</td>
+                <td className="px-4 py-3 font-medium text-slate-900">
+                  <ResponsableCell value={m.responsable} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -313,16 +316,7 @@ export function MonitoresView({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase"
               />
             </div>
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Responsable</label>
-              <input
-                type="text"
-                value={responsable}
-                onChange={(e) => setResponsable(e.target.value)}
-                placeholder="Nombre del responsable"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
+            <ResponsableField value={responsable} onChange={setResponsable} />
 
             <EstadoCondicionField
               estado={estado}

@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Headphones, Monitor, Mouse, Phone, Printer, Search, Wrench, X } from 'lucide-react';
+import {
+  BatteryCharging,
+  Headphones,
+  Monitor,
+  Mouse,
+  Phone,
+  Printer,
+  Search,
+  Wrench,
+  X,
+} from 'lucide-react';
 import type {
+  CargadorItem,
   CasoExterno,
   Impresora,
   MonitorItem,
@@ -18,12 +29,14 @@ interface CommandSearchDialogProps {
   monitores: MonitorItem[];
   pcsAveria: PcAveriaItem[];
   perifericos: PerifericoAveriaItem[];
+  cargadores: CargadorItem[];
   impresoras: Impresora[];
   telefonos: TelefonoFijo[];
   onSelectSoporteExterno: () => void;
   onSelectMonitor: () => void;
   onSelectPcAveria: () => void;
   onSelectPeriferico: () => void;
+  onSelectCargador: () => void;
   onSelectImpresora: (imp: Impresora) => void;
   onSelectTelefono: (tel: TelefonoFijo) => void;
 }
@@ -42,12 +55,14 @@ export function CommandSearchDialog({
   monitores,
   pcsAveria,
   perifericos,
+  cargadores,
   impresoras,
   telefonos,
   onSelectSoporteExterno,
   onSelectMonitor,
   onSelectPcAveria,
   onSelectPeriferico,
+  onSelectCargador,
   onSelectImpresora,
   onSelectTelefono,
 }: CommandSearchDialogProps) {
@@ -75,10 +90,28 @@ export function CommandSearchDialog({
         monitores: monitores.slice(0, 4),
         pcsAveria: pcsAveria.slice(0, 4),
         perifericos: perifericos.slice(0, 4),
+        cargadores: cargadores.slice(0, 4),
         impresoras: impresoras.slice(0, 4),
         telefonos: telefonos.slice(0, 3),
       };
     }
+
+    const carMatches = cargadores
+      .filter((c) => {
+        const hay = normalizeStr(
+          [
+            c.identificacion,
+            c.serial,
+            c.responsable,
+            ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(c.estado)],
+            c.detalle_estado,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        );
+        return tokens.every((tk) => hay.includes(tk));
+      })
+      .slice(0, 8);
 
     const perMatches = perifericos
       .filter((p) => {
@@ -168,16 +201,18 @@ export function CommandSearchDialog({
       monitores: monMatches,
       pcsAveria: pcMatches,
       perifericos: perMatches,
+      cargadores: carMatches,
       impresoras: impMatches,
       telefonos: telMatches,
     };
-  }, [query, soporteExterno, monitores, pcsAveria, perifericos, impresoras, telefonos]);
+  }, [query, soporteExterno, monitores, pcsAveria, perifericos, cargadores, impresoras, telefonos]);
 
   const totalMatches =
     matches.soporteExterno.length +
     matches.monitores.length +
     matches.pcsAveria.length +
     matches.perifericos.length +
+    matches.cargadores.length +
     matches.impresoras.length +
     matches.telefonos.length;
 
@@ -354,6 +389,39 @@ export function CommandSearchDialog({
                   </div>
                 </div>
                 <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} compact />
+              </button>
+            ))}
+          </div>
+        )}
+
+        {matches.cargadores.length > 0 && (
+          <div className="p-2">
+            <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Cargadores ({matches.cargadores.length})
+            </div>
+            {matches.cargadores.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSelectCargador();
+                }}
+                className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-sky-50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <BatteryCharging className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-semibold text-slate-900">
+                      {c.identificacion ? `#${c.identificacion} · ` : ''}
+                      {c.serial}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">
+                      {[c.responsable, c.detalle_estado].filter(Boolean).join(' · ') || '—'}
+                    </div>
+                  </div>
+                </div>
+                <EstadoCondicionBadge estado={c.estado} detalle={c.detalle_estado} compact />
               </button>
             ))}
           </div>

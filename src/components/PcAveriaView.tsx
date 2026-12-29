@@ -66,6 +66,8 @@ const MODELOS_PC = [
   'LENOVO V14 G4 IRU',
 ] as const;
 
+type TieneCargadorOption = 'SI TIENE' | 'NO TIENE';
+
 export function PcAveriaView({
   items,
   allComponents,
@@ -86,8 +88,7 @@ export function PcAveriaView({
   const [numero, setNumero] = useState('');
   const [serialPc, setSerialPc] = useState('');
   const [modelo, setModelo] = useState('');
-  const [cargador, setCargador] = useState('');
-  const [sinCargador, setSinCargador] = useState(false);
+  const [tieneCargador, setTieneCargador] = useState<TieneCargadorOption>('NO TIENE');
   const [responsable, setResponsable] = useState('');
   const [estado, setEstado] = useState<EstadoCondicion>('DANADO');
   const [detalleEstado, setDetalleEstado] = useState('');
@@ -103,6 +104,16 @@ export function PcAveriaView({
     }
     return String(Math.max(maxNum, items.length) + 1);
   }, [items]);
+
+  function pcTieneCargador(row: PcAveriaItem): boolean {
+    const linkedHasCargador = getRelatedComponents('pc', row.id).some(
+      (r) => r.tipo === 'cargador'
+    );
+    if (linkedHasCargador) return true;
+    const val = (row.serial_cargador ?? '').trim().toUpperCase();
+    if (!val || val === 'NO TIENE') return false;
+    return true;
+  }
 
   const prevTrigger = useRef(externalCreateTrigger);
   useEffect(() => {
@@ -125,8 +136,7 @@ export function PcAveriaView({
     setNumero(nextNumero);
     setSerialPc('');
     setModelo('');
-    setCargador('');
-    setSinCargador(false);
+    setTieneCargador('NO TIENE');
     setResponsable('');
     setEstado('DANADO');
     setDetalleEstado('');
@@ -140,9 +150,7 @@ export function PcAveriaView({
     setNumero(row.identificacion ?? '');
     setSerialPc(row.serial_pc);
     setModelo(row.marca_modelo ?? '');
-    const isNoTiene = (row.serial_cargador ?? '').trim().toUpperCase() === 'NO TIENE';
-    setSinCargador(isNoTiene);
-    setCargador(isNoTiene ? '' : row.serial_cargador ?? '');
+    setTieneCargador(pcTieneCargador(row) ? 'SI TIENE' : 'NO TIENE');
     setResponsable(row.responsable ?? '');
     setEstado(normalizeEstadoCondicion(row.estado));
     setDetalleEstado(row.detalle_estado ?? '');
@@ -162,11 +170,16 @@ export function PcAveriaView({
     setEstadoError(null);
     setSaving(true);
     try {
+      const finalCargador: TieneCargadorOption =
+        tieneCargador === 'SI TIENE' || pendingLinks.some((r) => r.tipo === 'cargador')
+          ? 'SI TIENE'
+          : 'NO TIENE';
+
       const payload: PcAveriaInput = {
         identificacion: numero.trim() || nextNumero,
         serial_pc: serialPc.trim().toUpperCase(),
         marca_modelo: modelo.trim() || null,
-        serial_cargador: sinCargador ? 'NO TIENE' : cargador.trim().toUpperCase() || null,
+        serial_cargador: finalCargador,
         responsable: responsable.trim() || null,
         ...buildEstadoCondicionPayload(estado, detalleEstado),
       };
@@ -193,12 +206,13 @@ export function PcAveriaView({
     const list = items.filter((item) => {
       if (!matchesEstadoFilter(item.estado, estadoFilter)) return false;
       if (tokens.length === 0) return true;
+      const cargadorText = pcTieneCargador(item) ? 'si tiene' : 'no tiene';
       const hay = normalizeStr(
         [
           item.identificacion,
           item.serial_pc,
           item.marca_modelo,
-          item.serial_cargador,
+          cargadorText,
           item.responsable,
           ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(item.estado)],
           item.detalle_estado,
@@ -211,7 +225,8 @@ export function PcAveriaView({
     return [...list].sort((a, b) =>
       numCollator.compare(a.identificacion ?? '', b.identificacion ?? '')
     );
-  }, [items, search, estadoFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, search, estadoFilter, getRelatedComponents]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -219,7 +234,7 @@ export function PcAveriaView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Wrench className="w-5 h-5 text-rose-600" aria-hidden="true" />
-            <h1 className="text-base font-bold text-slate-900">PC en AverÃ­a</h1>
+            <h1 className="text-base font-bold text-slate-900">PC en Avería</h1>
             <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
               {items.length}
             </span>
@@ -240,7 +255,7 @@ export function PcAveriaView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nÃºmero, serial, modelo, cargador, estado, detalle o responsable..."
+            placeholder="Buscar por número, serial, modelo, cargador, estado, detalle o responsable..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
@@ -263,39 +278,44 @@ export function PcAveriaView({
               <tr>
                 <td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">
                   {items.length === 0
-                    ? 'AÃºn no hay PCs en averÃ­a. Haz clic en "+ Nuevo PC en averÃ­a" arriba para agregar el primero.'
-                    : 'No hay registros que coincidan con tu bÃºsqueda o filtro.'}
+                    ? 'Aún no hay PCs en avería. Haz clic en "+ Nuevo PC en avería" arriba para agregar el primero.'
+                    : 'No hay registros que coincidan con tu búsqueda o filtro.'}
                 </td>
               </tr>
             )}
-            {filtered.map((p, idx) => (
-              <tr
-                key={p.id}
-                onClick={() => openEdit(p)}
-                className="hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                <td className="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">
-                  {p.identificacion ?? idx + 1}
-                </td>
-                <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                  {p.serial_pc}
-                </td>
-                <td className="px-4 py-3 text-slate-800">{p.marca_modelo ?? 'â€”'}</td>
-                <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
-                  {p.serial_cargador === 'NO TIENE' ? (
-                    <span className="inline-flex rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 font-sans text-[11px] font-medium text-slate-600">
-                      No tiene
-                    </span>
-                  ) : (
-                    p.serial_cargador ?? 'â€”'
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} />
-                </td>
-                <td className="px-4 py-3 font-medium text-slate-900">{p.responsable ?? 'â€”'}</td>
-              </tr>
-            ))}
+            {filtered.map((p, idx) => {
+              const hasCharger = pcTieneCargador(p);
+              return (
+                <tr
+                  key={p.id}
+                  onClick={() => openEdit(p)}
+                  className="hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <td className="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">
+                    {p.identificacion ?? idx + 1}
+                  </td>
+                  <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                    {p.serial_pc}
+                  </td>
+                  <td className="px-4 py-3 text-slate-800">{p.marca_modelo ?? '—'}</td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {hasCharger ? (
+                      <span className="inline-flex rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        SÍ TIENE
+                      </span>
+                    ) : (
+                      <span className="inline-flex rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                        NO TIENE
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} />
+                  </td>
+                  <td className="px-4 py-3 font-medium text-slate-900">{p.responsable ?? '—'}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -303,7 +323,7 @@ export function PcAveriaView({
       <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
         <span>
           Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
-          <strong className="text-slate-800">{items.length}</strong> PCs en averÃ­a
+          <strong className="text-slate-800">{items.length}</strong> PCs en avería
         </span>
         <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
       </div>
@@ -320,8 +340,8 @@ export function PcAveriaView({
           <div className="flex items-center justify-between bg-slate-900 text-white px-5 py-4">
             <h2 className="text-sm font-bold">
               {editing
-                ? `Editar PC #${editing.identificacion ?? ''} Â· ${editing.serial_pc}`
-                : `Nuevo PC en averÃ­a (#${numero || nextNumero})`}
+                ? `Editar PC #${editing.identificacion ?? ''} · ${editing.serial_pc}`
+                : `Nuevo PC en avería (#${numero || nextNumero})`}
             </h2>
             <button
               type="button"
@@ -333,7 +353,7 @@ export function PcAveriaView({
           </div>
           <div className="p-5 space-y-3 text-xs overflow-y-auto">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">NÃºmero (#)</label>
+              <label className="block font-medium text-slate-700 mb-1">Número (#)</label>
               <input
                 type="text"
                 value={numero}
@@ -361,9 +381,10 @@ export function PcAveriaView({
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase"
               >
                 <option value="">Seleccionar modelo...</option>
-                {modelo && !MODELOS_PC.includes(modelo.toUpperCase() as (typeof MODELOS_PC)[number]) && (
-                  <option value={modelo}>{modelo.toUpperCase()}</option>
-                )}
+                {modelo &&
+                  !MODELOS_PC.includes(modelo.toUpperCase() as (typeof MODELOS_PC)[number]) && (
+                    <option value={modelo}>{modelo.toUpperCase()}</option>
+                  )}
                 {MODELOS_PC.map((m) => (
                   <option key={m} value={m}>
                     {m}
@@ -372,29 +393,15 @@ export function PcAveriaView({
               </select>
             </div>
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">Cargador</label>
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={sinCargador}
-                    onChange={(e) => {
-                      setSinCargador(e.target.checked);
-                      if (e.target.checked) setCargador('');
-                    }}
-                    className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                  />
-                  No tiene
-                </label>
-              </div>
-              <input
-                type="text"
-                disabled={sinCargador}
-                value={sinCargador ? 'NO TIENE' : cargador}
-                onChange={(e) => setCargador(e.target.value)}
-                placeholder="Serial del cargador (opcional)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase disabled:bg-slate-100 disabled:text-slate-500"
-              />
+              <label className="block font-medium text-slate-700 mb-1">¿Tiene cargador?</label>
+              <select
+                value={tieneCargador}
+                onChange={(e) => setTieneCargador(e.target.value as TieneCargadorOption)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm uppercase"
+              >
+                <option value="NO TIENE">NO TIENE</option>
+                <option value="SI TIENE">SÍ TIENE</option>
+              </select>
             </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Responsable</label>
@@ -427,7 +434,10 @@ export function PcAveriaView({
               allComponents={allComponents}
               relatedComponents={editing ? getRelatedComponents('pc', editing.id) : []}
               pendingLinks={pendingLinks}
-              onAddPending={(ref) => setPendingLinks((prev) => [...prev, ref])}
+              onAddPending={(ref) => {
+                setPendingLinks((prev) => [...prev, ref]);
+                if (ref.tipo === 'cargador') setTieneCargador('SI TIENE');
+              }}
               onRemovePending={(ref) =>
                 setPendingLinks((prev) =>
                   prev.filter((p) => !(p.tipo === ref.tipo && p.id === ref.id))
@@ -435,7 +445,8 @@ export function PcAveriaView({
               }
               onLink={async (t, id) => {
                 if (!editing) return;
-                await onLink('pc', editing.id, t, id);
+                const ok = await onLink('pc', editing.id, t, id);
+                if (ok && t === 'cargador') setTieneCargador('SI TIENE');
               }}
               onUnlink={async (t, id) => {
                 await onUnlink(t, id);

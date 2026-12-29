@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Keyboard, Link2, Monitor, Mouse, Search, Wrench, X } from 'lucide-react';
+import { BatteryCharging, Keyboard, Link2, Monitor, Mouse, Search, Wrench, X } from 'lucide-react';
 import type { ComponenteRef, TipoComponenteRelacion } from '../types/inventory';
 import { EstadoCondicionBadge } from './EstadoCondicionControls';
 
@@ -26,6 +26,7 @@ function TypeIcon({ etiqueta }: { etiqueta: ComponenteRef['etiquetaTipo'] }) {
   if (etiqueta === 'PC') return <Wrench className="w-3.5 h-3.5 text-rose-600 shrink-0" />;
   if (etiqueta === 'Monitor') return <Monitor className="w-3.5 h-3.5 text-sky-600 shrink-0" />;
   if (etiqueta === 'Teclado') return <Keyboard className="w-3.5 h-3.5 text-indigo-600 shrink-0" />;
+  if (etiqueta === 'Cargador') return <BatteryCharging className="w-3.5 h-3.5 text-amber-600 shrink-0" />;
   return <Mouse className="w-3.5 h-3.5 text-violet-600 shrink-0" />;
 }
 
@@ -33,6 +34,7 @@ function typeBadgeClass(etiqueta: ComponenteRef['etiquetaTipo']): string {
   if (etiqueta === 'PC') return 'bg-rose-50 text-rose-700 border-rose-200';
   if (etiqueta === 'Monitor') return 'bg-sky-50 text-sky-700 border-sky-200';
   if (etiqueta === 'Teclado') return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+  if (etiqueta === 'Cargador') return 'bg-amber-50 text-amber-800 border-amber-200';
   return 'bg-violet-50 text-violet-700 border-violet-200';
 }
 
@@ -170,7 +172,7 @@ export function RelatedComponentsSection({
                 setQuery(e.target.value);
                 setShowList(true);
               }}
-              placeholder="Escribe el serial del PC, monitor, mouse o teclado..."
+              placeholder="Escribe el serial del PC, monitor, mouse, teclado o cargador..."
               className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </div>

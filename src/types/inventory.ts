@@ -331,7 +331,25 @@ export type PerifericoAveriaInput = Omit<
   'id' | 'created_at' | 'updated_at' | 'updated_by' | 'updated_by_email'
 >;
 
-export type TipoComponenteRelacion = 'pc' | 'monitor' | 'periferico';
+export interface CargadorItem {
+  id: string;
+  identificacion: string | null;
+  serial: string;
+  responsable: string | null;
+  estado: EstadoCondicion;
+  detalle_estado: string | null;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+  updated_by_email: string | null;
+}
+
+export type CargadorInput = Omit<
+  CargadorItem,
+  'id' | 'created_at' | 'updated_at' | 'updated_by' | 'updated_by_email'
+>;
+
+export type TipoComponenteRelacion = 'pc' | 'monitor' | 'periferico' | 'cargador';
 
 export interface ComponenteGrupoRow {
   id: string;
@@ -344,7 +362,7 @@ export interface ComponenteGrupoRow {
 export interface ComponenteRef {
   tipo: TipoComponenteRelacion;
   id: string;
-  etiquetaTipo: 'PC' | 'Monitor' | 'Mouse' | 'Teclado';
+  etiquetaTipo: 'PC' | 'Monitor' | 'Mouse' | 'Teclado' | 'Cargador';
   serial: string;
   detalle: string | null;
   estado: EstadoCondicion;
@@ -363,6 +381,7 @@ export type ActiveTab =
   | 'monitores'
   | 'pc_averia'
   | 'perifericos'
+  | 'cargadores'
   | 'impresoras'
   | 'telefonos'
   | 'historial';

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  CargadorInput,
+  CargadorItem,
   ComponenteGrupoRow,
   ComponenteRef,
   MonitorInput,
@@ -20,6 +22,7 @@ export function useMonitoresAveriaStore(
   const [monitores, setMonitores] = useState<MonitorItem[]>([]);
   const [pcsAveria, setPcsAveria] = useState<PcAveriaItem[]>([]);
   const [perifericos, setPerifericos] = useState<PerifericoAveriaItem[]>([]);
+  const [cargadores, setCargadores] = useState<CargadorItem[]>([]);
   const [grupos, setGrupos] = useState<ComponenteGrupoRow[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -27,19 +30,22 @@ export function useMonitoresAveriaStore(
     if (!enabled) return;
     setLoading(true);
     try {
-      const [mRes, pRes, perRes, gRes] = await Promise.all([
+      const [mRes, pRes, perRes, carRes, gRes] = await Promise.all([
         supabase.from('monitores').select('*').order('created_at', { ascending: false }),
         supabase.from('pc_averia').select('*').order('created_at', { ascending: false }),
         supabase.from('perifericos_averia').select('*').order('created_at', { ascending: false }),
+        supabase.from('cargadores_averia').select('*').order('created_at', { ascending: false }),
         supabase.from('componente_grupos').select('*'),
       ]);
       if (mRes.error) throw mRes.error;
       if (pRes.error) throw pRes.error;
       if (perRes.error) throw perRes.error;
+      if (carRes.error) throw carRes.error;
       if (gRes.error) throw gRes.error;
       setMonitores((mRes.data ?? []) as MonitorItem[]);
       setPcsAveria((pRes.data ?? []) as PcAveriaItem[]);
       setPerifericos((perRes.data ?? []) as PerifericoAveriaItem[]);
+      setCargadores((carRes.data ?? []) as CargadorItem[]);
       setGrupos((gRes.data ?? []) as ComponenteGrupoRow[]);
     } catch (err) {
       pushToast('error', `Error cargando datos: ${(err as Error).message}`);
@@ -60,6 +66,7 @@ export function useMonitoresAveriaStore(
       setMonitores([]);
       setPcsAveria([]);
       setPerifericos([]);
+      setCargadores([]);
       setGrupos([]);
       return;
     }
@@ -113,6 +120,22 @@ export function useMonitoresAveriaStore(
           } else if (payload.eventType === 'DELETE') {
             const oldId = (payload.old as { id: string }).id;
             setPerifericos((prev) => prev.filter((p) => p.id !== oldId));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'cargadores_averia' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new as CargadorItem;
+            setCargadores((prev) => (prev.some((c) => c.id === row.id) ? prev : [row, ...prev]));
+          } else if (payload.eventType === 'UPDATE') {
+            const row = payload.new as CargadorItem;
+            setCargadores((prev) => prev.map((c) => (c.id === row.id ? row : c)));
+          } else if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id: string }).id;
+            setCargadores((prev) => prev.filter((c) => c.id !== oldId));
           }
         }
       )
@@ -172,8 +195,22 @@ export function useMonitoresAveriaStore(
         detalleEstado: per.detalle_estado ?? null,
       });
     }
+    for (const car of cargadores) {
+      list.push({
+        tipo: 'cargador',
+        id: car.id,
+        etiquetaTipo: 'Cargador',
+        serial: car.serial,
+        detalle:
+          [car.identificacion ? `#${car.identificacion}` : null, car.responsable]
+            .filter(Boolean)
+            .join(' · ') || null,
+        estado: normalizeEstadoCondicion(car.estado),
+        detalleEstado: car.detalle_estado ?? null,
+      });
+    }
     return list;
-  }, [pcsAveria, monitores, perifericos]);
+  }, [pcsAveria, monitores, perifericos, cargadores]);
 
   const componentByKey = useMemo(() => {
     const map = new Map<string, ComponenteRef>();
@@ -238,6 +275,27 @@ export function useMonitoresAveriaStore(
           if (error) throw error;
         }
         await refreshGrupos();
+        // If a charger was linked with a PC, mark that PC as having a charger ('SI TIENE')
+        const linkedPcId =
+          aTipo === 'pc' && bTipo === 'cargador'
+            ? aId
+            : bTipo === 'pc' && aTipo === 'cargador'
+              ? bId
+              : null;
+        if (linkedPcId) {
+          const pcRow = pcsAveria.find((p) => p.id === linkedPcId);
+          if (pcRow && pcRow.serial_cargador !== 'SI TIENE') {
+            const { data: upd } = await supabase
+              .from('pc_averia')
+              .update({ serial_cargador: 'SI TIENE' })
+              .eq('id', linkedPcId)
+              .select('*')
+              .single();
+            if (upd) {
+              setPcsAveria((prev) => prev.map((p) => (p.id === linkedPcId ? (upd as PcAveriaItem) : p)));
+            }
+          }
+        }
         pushToast('success', 'Componente relacionado en ambos registros.');
         return true;
       } catch (err) {
@@ -245,7 +303,7 @@ export function useMonitoresAveriaStore(
         return false;
       }
     },
-    [grupos, refreshGrupos, pushToast]
+    [grupos, pcsAveria, refreshGrupos, pushToast]
   );
 
   const unlinkComponent = useCallback(
@@ -441,10 +499,65 @@ export function useMonitoresAveriaStore(
     [unlinkComponent, pushToast]
   );
 
+  const createCargador = useCallback(
+    async (input: CargadorInput) => {
+      const { data, error } = await supabase
+        .from('cargadores_averia')
+        .insert(input)
+        .select('*')
+        .single();
+      if (error) {
+        pushToast('error', `No se pudo agregar cargador: ${error.message}`);
+        return null;
+      }
+      const created = data as CargadorItem;
+      setCargadores((prev) => (prev.some((c) => c.id === created.id) ? prev : [created, ...prev]));
+      pushToast('success', `Cargador ${created.serial} agregado.`);
+      return created;
+    },
+    [pushToast]
+  );
+
+  const updateCargador = useCallback(
+    async (id: string, patch: Partial<CargadorInput>, msg?: string) => {
+      const { data, error } = await supabase
+        .from('cargadores_averia')
+        .update(patch)
+        .eq('id', id)
+        .select('*')
+        .single();
+      if (error) {
+        pushToast('error', `No se pudo actualizar cargador: ${error.message}`);
+        return null;
+      }
+      const updated = data as CargadorItem;
+      setCargadores((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      pushToast('success', msg ?? `Cargador ${updated.serial} actualizado.`);
+      return updated;
+    },
+    [pushToast]
+  );
+
+  const deleteCargador = useCallback(
+    async (id: string) => {
+      await unlinkComponent('cargador', id, true);
+      const { error } = await supabase.from('cargadores_averia').delete().eq('id', id);
+      if (error) {
+        pushToast('error', `No se pudo eliminar cargador: ${error.message}`);
+        return false;
+      }
+      setCargadores((prev) => prev.filter((c) => c.id !== id));
+      pushToast('info', 'Cargador eliminado.');
+      return true;
+    },
+    [unlinkComponent, pushToast]
+  );
+
   return {
     monitores,
     pcsAveria,
     perifericos,
+    cargadores,
     allComponents,
     loading,
     getRelatedComponents,
@@ -459,5 +572,8 @@ export function useMonitoresAveriaStore(
     createPeriferico,
     updatePeriferico,
     deletePeriferico,
+    createCargador,
+    updateCargador,
+    deleteCargador,
   };
 }

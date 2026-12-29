@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  BatteryCharging,
   Download,
   Headphones,
   LogOut,
@@ -24,6 +25,7 @@ interface AppShellProps {
     monitores: number;
     pc_averia: number;
     perifericos: number;
+    cargadores: number;
     impresoras: number;
     telefonos: number;
   };
@@ -57,6 +59,7 @@ export function AppShell({
     { id: 'monitores', label: 'Monitores en Avería', icon: Monitor, badge: counts.monitores },
     { id: 'pc_averia', label: 'PC en Avería', icon: Wrench, badge: counts.pc_averia },
     { id: 'perifericos', label: 'Mouse y Teclado', icon: Mouse, badge: counts.perifericos },
+    { id: 'cargadores', label: 'Cargadores', icon: BatteryCharging, badge: counts.cargadores },
     { id: 'impresoras', label: 'Impresoras', icon: Printer, badge: counts.impresoras },
     { id: 'telefonos', label: 'Teléfonos Fijos', icon: Phone, badge: counts.telefonos },
     {
@@ -72,6 +75,7 @@ export function AppShell({
     monitores: 'Nuevo monitor',
     pc_averia: 'Nuevo PC en avería',
     perifericos: 'Nuevo mouse/teclado',
+    cargadores: 'Nuevo cargador',
     impresoras: 'Nueva impresora',
     telefonos: 'Nuevo teléfono',
   };

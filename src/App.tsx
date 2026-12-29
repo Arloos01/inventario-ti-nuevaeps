@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import ExcelJS from 'exceljs';
 import type {
   ActiveTab,
+  CargadorItem,
   CasoExterno,
   Impresora,
   MonitorItem,
@@ -23,6 +24,7 @@ import { CasosExternosView } from './components/CasosExternosView';
 import { MonitoresView } from './components/MonitoresView';
 import { PcAveriaView } from './components/PcAveriaView';
 import { PerifericosView } from './components/PerifericosView';
+import { CargadoresView } from './components/CargadoresView';
 import { ImpresorasView } from './components/ImpresorasView';
 import { TelefonosView } from './components/TelefonosView';
 import { ToastContainer } from './components/ToastContainer';
@@ -43,6 +45,7 @@ export default function App() {
     | { kind: 'monitor'; item: MonitorItem }
     | { kind: 'pc_averia'; item: PcAveriaItem }
     | { kind: 'periferico'; item: PerifericoAveriaItem }
+    | { kind: 'cargador'; item: CargadorItem }
     | null
   >(null);
 
@@ -52,6 +55,7 @@ export default function App() {
   const [monCreateTrigger, setMonCreateTrigger] = useState(0);
   const [pcCreateTrigger, setPcCreateTrigger] = useState(0);
   const [perCreateTrigger, setPerCreateTrigger] = useState(0);
+  const [carCreateTrigger, setCarCreateTrigger] = useState(0);
 
   // Global Ctrl+K shortcut
   useEffect(() => {
@@ -102,6 +106,10 @@ export default function App() {
       setPerCreateTrigger((n) => n + 1);
       return;
     }
+    if (activeTab === 'cargadores') {
+      setCarCreateTrigger((n) => n + 1);
+      return;
+    }
     setExtCreateTrigger((n) => n + 1);
   }
 
@@ -131,11 +139,16 @@ export default function App() {
       const ws = wb.addWorksheet('PC en Averia');
       ws.addRow(['#', 'Serial', 'Modelo', 'Cargador', 'Estado', 'Detalle', 'Responsable']);
       for (const p of extraStore.pcsAveria) {
+        const hasLinkedCargador = extraStore
+          .getRelatedComponents('pc', p.id)
+          .some((r) => r.tipo === 'cargador');
+        const val = (p.serial_cargador ?? '').trim().toUpperCase();
+        const tieneCargador = hasLinkedCargador || (val !== '' && val !== 'NO TIENE');
         ws.addRow([
           p.identificacion ?? '',
           p.serial_pc,
           p.marca_modelo ?? '',
-          p.serial_cargador ?? '',
+          tieneCargador ? 'SÍ TIENE' : 'NO TIENE',
           ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(p.estado)],
           p.detalle_estado ?? '',
           p.responsable ?? '',
@@ -163,6 +176,24 @@ export default function App() {
       const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
       await triggerExcelDownload(buf, `Mouse_y_Teclado_${stamp}.xlsx`);
       store.pushToast('success', `Excel de Mouse y Teclado (${extraStore.perifericos.length}) exportado.`);
+      return;
+    }
+
+    if (activeTab === 'cargadores') {
+      const ws = wb.addWorksheet('Cargadores');
+      ws.addRow(['#', 'Serial', 'Estado', 'Detalle', 'Responsable']);
+      for (const c of extraStore.cargadores) {
+        ws.addRow([
+          c.identificacion ?? '',
+          c.serial,
+          ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(c.estado)],
+          c.detalle_estado ?? '',
+          c.responsable ?? '',
+        ]);
+      }
+      const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+      await triggerExcelDownload(buf, `Cargadores_${stamp}.xlsx`);
+      store.pushToast('success', `Excel de Cargadores (${extraStore.cargadores.length}) exportado.`);
       return;
     }
 
@@ -242,6 +273,7 @@ export default function App() {
     monitores: extraStore.monitores.length,
     pc_averia: extraStore.pcsAveria.length,
     perifericos: extraStore.perifericos.length,
+    cargadores: extraStore.cargadores.length,
     impresoras: store.impresoras.length,
     telefonos: store.telefonos.reduce((sum, t) => sum + t.cantidad, 0),
   };
@@ -317,6 +349,20 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'cargadores' && (
+              <CargadoresView
+                items={extraStore.cargadores}
+                allComponents={extraStore.allComponents}
+                getRelatedComponents={extraStore.getRelatedComponents}
+                onLink={extraStore.linkComponents}
+                onUnlink={extraStore.unlinkComponent}
+                onCreate={extraStore.createCargador}
+                onUpdate={extraStore.updateCargador}
+                onDelete={(item) => setDeleteTarget({ kind: 'cargador', item })}
+                externalCreateTrigger={carCreateTrigger}
+              />
+            )}
+
             {activeTab === 'impresoras' && (
               <ImpresorasView
                 impresoras={store.impresoras}
@@ -348,12 +394,14 @@ export default function App() {
         monitores={extraStore.monitores}
         pcsAveria={extraStore.pcsAveria}
         perifericos={extraStore.perifericos}
+        cargadores={extraStore.cargadores}
         impresoras={store.impresoras}
         telefonos={store.telefonos}
         onSelectSoporteExterno={() => setActiveTab('soporte_externo')}
         onSelectMonitor={() => setActiveTab('monitores')}
         onSelectPcAveria={() => setActiveTab('pc_averia')}
         onSelectPeriferico={() => setActiveTab('perifericos')}
+        onSelectCargador={() => setActiveTab('cargadores')}
         onSelectImpresora={() => setActiveTab('impresoras')}
         onSelectTelefono={() => setActiveTab('telefonos')}
       />
@@ -371,7 +419,9 @@ export default function App() {
                   ? '¿Eliminar PC en avería?'
                   : deleteTarget?.kind === 'periferico'
                     ? `¿Eliminar ${deleteTarget.item.tipo.toLowerCase()}?`
-                    : '¿Eliminar modelo de teléfono?'
+                    : deleteTarget?.kind === 'cargador'
+                      ? '¿Eliminar cargador?'
+                      : '¿Eliminar modelo de teléfono?'
         }
         description={
           deleteTarget?.kind === 'impresora'
@@ -384,9 +434,11 @@ export default function App() {
                   ? `Se eliminará el PC ${deleteTarget.item.serial_pc}.`
                   : deleteTarget?.kind === 'periferico'
                     ? `Se eliminará ${deleteTarget.item.tipo} ${deleteTarget.item.serial}.`
-                    : deleteTarget?.kind === 'telefono'
-                      ? `Se eliminará el modelo ${deleteTarget.item.modelo} (${deleteTarget.item.cantidad} uds).`
-                      : ''
+                    : deleteTarget?.kind === 'cargador'
+                      ? `Se eliminará el cargador ${deleteTarget.item.serial}.`
+                      : deleteTarget?.kind === 'telefono'
+                        ? `Se eliminará el modelo ${deleteTarget.item.modelo} (${deleteTarget.item.cantidad} uds).`
+                        : ''
         }
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
@@ -402,6 +454,9 @@ export default function App() {
           }
           if (deleteTarget.kind === 'periferico') {
             await extraStore.deletePeriferico(deleteTarget.item.id);
+          }
+          if (deleteTarget.kind === 'cargador') {
+            await extraStore.deleteCargador(deleteTarget.item.id);
           }
         }}
       />

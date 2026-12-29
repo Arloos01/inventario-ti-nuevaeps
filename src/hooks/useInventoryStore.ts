@@ -11,6 +11,7 @@ import type {
 import { computeKpis, detectAnomalies } from '../lib/inventoryLogic';
 import type { ImportPreview } from '../lib/excelService';
 import { supabase } from '../lib/supabase';
+import { isUniqueViolationError } from '../lib/serialValidation';
 
 export interface ToastMessage {
   id: number;
@@ -248,7 +249,12 @@ export function useInventoryStore(enabled: boolean) {
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo crear la impresora: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${input.serial} ya existe en Impresoras.`
+            : `No se pudo crear la impresora: ${error.message}`
+        );
         return null;
       }
       const created = data as Impresora;
@@ -269,7 +275,12 @@ export function useInventoryStore(enabled: boolean) {
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo actualizar impresora: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${patch.serial ?? ''} ya existe en Impresoras.`
+            : `No se pudo actualizar impresora: ${error.message}`
+        );
         return null;
       }
       const updated = data as Impresora;

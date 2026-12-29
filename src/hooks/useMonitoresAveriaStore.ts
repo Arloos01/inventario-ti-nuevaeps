@@ -14,6 +14,7 @@ import type {
 } from '../types/inventory';
 import { supabase } from '../lib/supabase';
 import { normalizeEstadoCondicion } from '../lib/condicionLogic';
+import { isUniqueViolationError } from '../lib/serialValidation';
 
 export function useMonitoresAveriaStore(
   enabled: boolean,
@@ -345,7 +346,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo agregar monitor: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${input.serial} ya existe en Monitores en Avería.`
+            : `No se pudo agregar monitor: ${error.message}`
+        );
         return null;
       }
       const created = data as MonitorItem;
@@ -365,7 +371,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo actualizar monitor: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${patch.serial ?? ''} ya existe en Monitores en Avería.`
+            : `No se pudo actualizar monitor: ${error.message}`
+        );
         return null;
       }
       const updated = data as MonitorItem;
@@ -399,7 +410,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo agregar PC en avería: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${input.serial_pc} ya existe en PC en Avería.`
+            : `No se pudo agregar PC en avería: ${error.message}`
+        );
         return null;
       }
       const created = data as PcAveriaItem;
@@ -419,7 +435,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo actualizar PC en avería: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${patch.serial_pc ?? ''} ya existe en PC en Avería.`
+            : `No se pudo actualizar PC en avería: ${error.message}`
+        );
         return null;
       }
       const updated = data as PcAveriaItem;
@@ -453,7 +474,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo agregar: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${input.serial} ya existe en Mouse y Teclado.`
+            : `No se pudo agregar: ${error.message}`
+        );
         return null;
       }
       const created = data as PerifericoAveriaItem;
@@ -473,7 +499,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo actualizar: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${patch.serial ?? ''} ya existe en Mouse y Teclado.`
+            : `No se pudo actualizar: ${error.message}`
+        );
         return null;
       }
       const updated = data as PerifericoAveriaItem;
@@ -507,7 +538,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo agregar cargador: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${input.serial} ya existe en Cargadores.`
+            : `No se pudo agregar cargador: ${error.message}`
+        );
         return null;
       }
       const created = data as CargadorItem;
@@ -527,7 +563,12 @@ export function useMonitoresAveriaStore(
         .select('*')
         .single();
       if (error) {
-        pushToast('error', `No se pudo actualizar cargador: ${error.message}`);
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${patch.serial ?? ''} ya existe en Cargadores.`
+            : `No se pudo actualizar cargador: ${error.message}`
+        );
         return null;
       }
       const updated = data as CargadorItem;

@@ -154,14 +154,14 @@ export function ScannedActionModal({
                     <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                     Abrir registro existente para editar / relacionar
                   </button>
-                  {isScanTargetTab(currentTab) && (
+                  {isScanTargetTab(currentTab) && existingMatch.tab !== currentTab && (
                     <button
                       type="button"
                       onClick={() => onCreateInTab(currentTab, serial)}
                       className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                      Crear registro nuevo de todas formas
+                      Registrar también en la sección actual
                     </button>
                   )}
                 </div>

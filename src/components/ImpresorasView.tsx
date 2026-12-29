@@ -4,6 +4,7 @@ import type { EstadoImpresora, Impresora, ImpresoraInput } from '../types/invent
 import { ESTADO_IMPRESORA_LABELS } from '../lib/inventoryLogic';
 import { ImpresoraBadge } from './StatusBadge';
 import { SerialInputWithScan } from './SerialInputWithScan';
+import { findDuplicateSerial } from '../lib/serialValidation';
 
 interface ImpresorasViewProps {
   impresoras: Impresora[];
@@ -101,23 +102,31 @@ export function ImpresorasView({
     setModalOpen(true);
   }
 
+  const duplicateSerial = useMemo(
+    () => findDuplicateSerial(impresoras, (i) => i.serial, serial, editing?.id),
+    [impresoras, serial, editing?.id]
+  );
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!serial.trim() || !marcaModelo.trim()) return;
+    if (!serial.trim() || !marcaModelo.trim() || duplicateSerial) return;
     setSaving(true);
-    const payload: ImpresoraInput = {
-      serial: serial.trim().toUpperCase(),
-      marca_modelo: marcaModelo.trim(),
-      codigo_referencia: codigoRef.trim() || null,
-      ip: ip.trim() || null,
-      piso: piso.trim() || null,
-      ubicacion_nota: nota.trim() || null,
-      estado,
-    };
-    if (editing) await onUpdate(editing.id, payload);
-    else await onCreate(payload);
-    setSaving(false);
-    setModalOpen(false);
+    try {
+      const payload: ImpresoraInput = {
+        serial: serial.trim().toUpperCase(),
+        marca_modelo: marcaModelo.trim(),
+        codigo_referencia: codigoRef.trim() || null,
+        ip: ip.trim() || null,
+        piso: piso.trim() || null,
+        ubicacion_nota: nota.trim() || null,
+        estado,
+      };
+      const result = editing ? await onUpdate(editing.id, payload) : await onCreate(payload);
+      if (!result) return;
+      setModalOpen(false);
+    } finally {
+      setSaving(false);
+    }
   }
 
   const pisos = useMemo(
@@ -295,6 +304,19 @@ export function ImpresorasView({
                 inputClassName="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono uppercase"
                 scanTitle="Escanear serial de la impresora"
               />
+              {duplicateSerial && (
+                <p role="alert" className="mt-1.5 text-[11px] font-semibold text-rose-700">
+                  El serial {duplicateSerial.serial} ya existe en Impresoras (
+                  {duplicateSerial.marca_modelo}).{' '}
+                  <button
+                    type="button"
+                    onClick={() => openEdit(duplicateSerial)}
+                    className="underline hover:text-rose-900 cursor-pointer"
+                  >
+                    Abrir existente
+                  </button>
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Referencia</label>
@@ -371,8 +393,8 @@ export function ImpresorasView({
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              disabled={saving || Boolean(duplicateSerial)}
+              className="rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
             >
               {saving ? 'Guardando...' : 'Guardar'}
             </button>

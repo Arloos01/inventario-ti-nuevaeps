@@ -498,7 +498,7 @@ export function CommandSearchDialog({
         {matches.monitores.length > 0 && (
           <div className="p-2">
             <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Monitores en Avería ({matches.monitores.length})
+              Monitores ({matches.monitores.length})
             </div>
             {matches.monitores.map((m) => (
               <button
@@ -532,7 +532,7 @@ export function CommandSearchDialog({
         {matches.pcsAveria.length > 0 && (
           <div className="p-2">
             <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              PC en Avería ({matches.pcsAveria.length})
+              PC ({matches.pcsAveria.length})
             </div>
             {matches.pcsAveria.map((p) => (
               <button

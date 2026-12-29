@@ -458,7 +458,7 @@ export default function App() {
     }
 
     if (activeTab === 'monitores') {
-      const ws = wb.addWorksheet('Monitores en Averia');
+      const ws = wb.addWorksheet('Monitores');
       ws.addRow(['#', 'Serial', 'Estado', 'Detalle', 'Responsable']);
       for (const m of extraStore.monitores) {
         ws.addRow([
@@ -470,13 +470,13 @@ export default function App() {
         ]);
       }
       const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
-      await triggerExcelDownload(buf, `Monitores_en_Averia_${stamp}.xlsx`);
-      store.pushToast('success', `Excel de Monitores en Avería (${extraStore.monitores.length}) exportado.`);
+      await triggerExcelDownload(buf, `Monitores_${stamp}.xlsx`);
+      store.pushToast('success', `Excel de Monitores (${extraStore.monitores.length}) exportado.`);
       return;
     }
 
     if (activeTab === 'pc_averia') {
-      const ws = wb.addWorksheet('PC en Averia');
+      const ws = wb.addWorksheet('PC');
       ws.addRow(['#', 'Serial', 'Modelo', 'Cargador', 'Estado', 'Detalle', 'Responsable']);
       for (const p of extraStore.pcsAveria) {
         const hasLinkedCargador = extraStore
@@ -495,8 +495,8 @@ export default function App() {
         ]);
       }
       const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
-      await triggerExcelDownload(buf, `PC_en_Averia_${stamp}.xlsx`);
-      store.pushToast('success', `Excel de PC en Avería (${extraStore.pcsAveria.length}) exportado.`);
+      await triggerExcelDownload(buf, `PC_${stamp}.xlsx`);
+      store.pushToast('success', `Excel de PC (${extraStore.pcsAveria.length}) exportado.`);
       return;
     }
 
@@ -622,7 +622,7 @@ export default function App() {
       const tieneCargador = hasLinkedCargador || (val !== '' && val !== 'NO TIENE');
       return {
         tab: 'pc_averia',
-        tabLabel: 'PC en Avería',
+        tabLabel: 'PC',
         etiquetaTipo: 'PC',
         id: pc.id,
         numero: pc.identificacion,
@@ -639,7 +639,7 @@ export default function App() {
       if (!mon) return null;
       return {
         tab: 'monitores',
-        tabLabel: 'Monitores en Avería',
+        tabLabel: 'Monitores',
         etiquetaTipo: 'Monitor',
         id: mon.id,
         numero: mon.identificacion,
@@ -1598,7 +1598,7 @@ export default function App() {
               : deleteTarget?.kind === 'monitor'
                 ? '¿Eliminar monitor?'
                 : deleteTarget?.kind === 'pc_averia'
-                  ? '¿Eliminar PC en avería?'
+                  ? '¿Eliminar PC?'
                   : deleteTarget?.kind === 'periferico'
                     ? `¿Eliminar ${deleteTarget.item.tipo.toLowerCase()}?`
                     : deleteTarget?.kind === 'cargador'

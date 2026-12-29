@@ -229,7 +229,7 @@ export function MonitoresView({
           </div>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
-              Monitores en Avería
+              Monitores
             </h1>
             <p className="text-xs text-slate-500">
               Control de seriales, estado y componentes relacionados en bodega
@@ -343,7 +343,7 @@ export function MonitoresView({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-500">
           <span>
             Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
-            <strong className="text-slate-800">{items.length}</strong> monitores en avería
+            <strong className="text-slate-800">{items.length}</strong> monitores
           </span>
           <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
         </div>
@@ -362,7 +362,7 @@ export function MonitoresView({
             <h2 className="text-sm font-bold">
               {editing
                 ? `Editar monitor #${editing.identificacion ?? ''}`
-                : `Nuevo monitor en avería (#${numero || nextNumero})`}
+                : `Nuevo monitor (#${numero || nextNumero})`}
             </h2>
             <button
               type="button"
@@ -393,7 +393,7 @@ export function MonitoresView({
               />
               {duplicateSerial && (
                 <p role="alert" className="mt-1.5 text-[11px] font-semibold text-rose-700">
-                  El serial {duplicateSerial.serial} ya existe en Monitores en Avería (
+                  El serial {duplicateSerial.serial} ya existe en Monitores (
                   {duplicateSerial.identificacion ? `#${duplicateSerial.identificacion}` : 'registrado'}
                   ).{' '}
                   <button

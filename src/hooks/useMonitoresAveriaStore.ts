@@ -419,7 +419,7 @@ export function useMonitoresAveriaStore(
         pushToast(
           'error',
           isUniqueViolationError(error)
-            ? `El serial ${input.serial} ya existe en Monitores en Avería.`
+            ? `El serial ${input.serial} ya existe en Monitores.`
             : `No se pudo agregar monitor: ${error.message}`
         );
         return null;
@@ -444,7 +444,7 @@ export function useMonitoresAveriaStore(
         pushToast(
           'error',
           isUniqueViolationError(error)
-            ? `El serial ${patch.serial ?? ''} ya existe en Monitores en Avería.`
+            ? `El serial ${patch.serial ?? ''} ya existe en Monitores.`
             : `No se pudo actualizar monitor: ${error.message}`
         );
         return null;
@@ -483,14 +483,14 @@ export function useMonitoresAveriaStore(
         pushToast(
           'error',
           isUniqueViolationError(error)
-            ? `El serial ${input.serial_pc} ya existe en PC en Avería.`
-            : `No se pudo agregar PC en avería: ${error.message}`
+            ? `El serial ${input.serial_pc} ya existe en PC.`
+            : `No se pudo agregar PC: ${error.message}`
         );
         return null;
       }
       const created = data as PcAveriaItem;
       setPcsAveria((prev) => (prev.some((p) => p.id === created.id) ? prev : [created, ...prev]));
-      pushToast('success', `PC ${created.serial_pc} agregado a averías.`);
+      pushToast('success', `PC ${created.serial_pc} agregado.`);
       return created;
     },
     [pushToast]
@@ -508,8 +508,8 @@ export function useMonitoresAveriaStore(
         pushToast(
           'error',
           isUniqueViolationError(error)
-            ? `El serial ${patch.serial_pc ?? ''} ya existe en PC en Avería.`
-            : `No se pudo actualizar PC en avería: ${error.message}`
+            ? `El serial ${patch.serial_pc ?? ''} ya existe en PC.`
+            : `No se pudo actualizar PC: ${error.message}`
         );
         return null;
       }
@@ -526,11 +526,11 @@ export function useMonitoresAveriaStore(
       await unlinkComponent('pc', id, true);
       const { error } = await supabase.from('pc_averia').delete().eq('id', id);
       if (error) {
-        pushToast('error', `No se pudo eliminar PC en avería: ${error.message}`);
+        pushToast('error', `No se pudo eliminar PC: ${error.message}`);
         return false;
       }
       setPcsAveria((prev) => prev.filter((p) => p.id !== id));
-      pushToast('info', 'PC en avería eliminado.');
+      pushToast('info', 'PC eliminado.');
       return true;
     },
     [unlinkComponent, pushToast]

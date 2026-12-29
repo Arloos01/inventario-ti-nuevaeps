@@ -131,13 +131,13 @@ const TARGET_OPTIONS: Array<{
 }> = [
   {
     tab: 'pc_averia',
-    label: 'PC en Avería',
+    label: 'PC',
     icon: Wrench,
     colorClass: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
   },
   {
     tab: 'monitores',
-    label: 'Monitores en Avería',
+    label: 'Monitores',
     icon: Monitor,
     colorClass: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100',
   },

@@ -271,7 +271,7 @@ export function PcAveriaView({
             <Wrench className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">PC en Avería</h1>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">PC</h1>
             <p className="text-xs text-slate-500">
               Equipos en bodega, modelo, estado de cargador y periféricos relacionados
             </p>
@@ -334,7 +334,7 @@ export function PcAveriaView({
                       <div className="space-y-1">
                         <div className="text-sm font-bold text-slate-900">
                           {items.length === 0
-                            ? 'Aún no hay PCs en avería'
+                            ? 'Aún no hay PCs registrados'
                             : 'Sin resultados para tu búsqueda'}
                         </div>
                         <p className="text-xs text-slate-500">
@@ -401,7 +401,7 @@ export function PcAveriaView({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-500">
           <span>
             Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
-            <strong className="text-slate-800">{items.length}</strong> PCs en avería
+            <strong className="text-slate-800">{items.length}</strong> PCs
           </span>
           <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
         </div>
@@ -420,7 +420,7 @@ export function PcAveriaView({
             <h2 className="text-sm font-bold">
               {editing
                 ? `Editar PC #${editing.identificacion ?? ''} · ${editing.serial_pc}`
-                : `Nuevo PC en avería (#${numero || nextNumero})`}
+                : `Nuevo PC (#${numero || nextNumero})`}
             </h2>
             <button
               type="button"
@@ -451,7 +451,7 @@ export function PcAveriaView({
               />
               {duplicateSerial && (
                 <p role="alert" className="mt-1.5 text-[11px] font-semibold text-rose-700">
-                  El serial {duplicateSerial.serial_pc} ya existe en PC en Avería (
+                  El serial {duplicateSerial.serial_pc} ya existe en PC (
                   {duplicateSerial.identificacion ? `#${duplicateSerial.identificacion}` : 'registrado'}
                   ).{' '}
                   <button

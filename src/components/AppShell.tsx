@@ -115,8 +115,8 @@ export function AppShell({
   }, [dockCollapsed]);
 
   const equiposNavItems: NavEntry[] = [
-    { id: 'monitores', label: 'Monitores en Avería', icon: Monitor, badge: counts.monitores },
-    { id: 'pc_averia', label: 'PC en Avería', icon: Wrench, badge: counts.pc_averia },
+    { id: 'monitores', label: 'Monitores', icon: Monitor, badge: counts.monitores },
+    { id: 'pc_averia', label: 'PC', icon: Wrench, badge: counts.pc_averia },
     { id: 'perifericos', label: 'Mouse y Teclado', icon: Mouse, badge: counts.perifericos },
     { id: 'cargadores', label: 'Cargadores', icon: BatteryCharging, badge: counts.cargadores },
   ];
@@ -137,7 +137,7 @@ export function AppShell({
   const createLabelMap: Partial<Record<ActiveTab, string>> = {
     soporte_externo: 'Nuevo soporte ext.',
     monitores: 'Nuevo monitor',
-    pc_averia: 'Nuevo PC en avería',
+    pc_averia: 'Nuevo PC',
     perifericos: 'Nuevo mouse/teclado',
     cargadores: 'Nuevo cargador',
     impresoras: 'Nueva impresora',

@@ -1,0 +1,395 @@
+import { useEffect, useState } from 'react';
+import ExcelJS from 'exceljs';
+import type {
+  ActiveTab,
+  CasoExterno,
+  Impresora,
+  MonitorItem,
+  PcAveriaItem,
+  PerifericoAveriaItem,
+  TelefonoFijo,
+} from './types/inventory';
+import { triggerExcelDownload } from './lib/excelService';
+import { useAuth } from './hooks/useAuth';
+import { useInventoryStore } from './hooks/useInventoryStore';
+import { useCasosStore } from './hooks/useCasosStore';
+import { useMonitoresAveriaStore } from './hooks/useMonitoresAveriaStore';
+import { LoginView } from './components/LoginView';
+import { AppShell } from './components/AppShell';
+import { CommandSearchDialog } from './components/CommandSearchDialog';
+import { ConfirmDeleteDialog } from './components/QuickActionModals';
+import { CasosExternosView } from './components/CasosExternosView';
+import { MonitoresView } from './components/MonitoresView';
+import { PcAveriaView } from './components/PcAveriaView';
+import { PerifericosView } from './components/PerifericosView';
+import { ImpresorasView } from './components/ImpresorasView';
+import { TelefonosView } from './components/TelefonosView';
+import { ToastContainer } from './components/ToastContainer';
+
+export default function App() {
+  const { session, user, loading: authLoading, error: authError, signIn, signOut } = useAuth();
+  const store = useInventoryStore(Boolean(session));
+  const casosStore = useCasosStore(Boolean(session), store.pushToast);
+  const extraStore = useMonitoresAveriaStore(Boolean(session), store.pushToast);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('monitores');
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: 'impresora'; item: Impresora }
+    | { kind: 'telefono'; item: TelefonoFijo }
+    | { kind: 'caso_externo'; item: CasoExterno }
+    | { kind: 'monitor'; item: MonitorItem }
+    | { kind: 'pc_averia'; item: PcAveriaItem }
+    | { kind: 'periferico'; item: PerifericoAveriaItem }
+    | null
+  >(null);
+
+  const [impCreateTrigger, setImpCreateTrigger] = useState(0);
+  const [telCreateTrigger, setTelCreateTrigger] = useState(0);
+  const [extCreateTrigger, setExtCreateTrigger] = useState(0);
+  const [monCreateTrigger, setMonCreateTrigger] = useState(0);
+  const [pcCreateTrigger, setPcCreateTrigger] = useState(0);
+  const [perCreateTrigger, setPerCreateTrigger] = useState(0);
+
+  // Global Ctrl+K shortcut
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
+        Verificando sesión...
+      </div>
+    );
+  }
+
+  if (!session || !user) {
+    return <LoginView error={authError} onSignIn={signIn} />;
+  }
+
+  const soporteExternoList = casosStore.casosExternos.filter(
+    (c) => c.categoria === 'soporte_externo'
+  );
+
+  function handleCreateNew() {
+    if (activeTab === 'impresoras') {
+      setImpCreateTrigger((n) => n + 1);
+      return;
+    }
+    if (activeTab === 'telefonos') {
+      setTelCreateTrigger((n) => n + 1);
+      return;
+    }
+    if (activeTab === 'monitores') {
+      setMonCreateTrigger((n) => n + 1);
+      return;
+    }
+    if (activeTab === 'pc_averia') {
+      setPcCreateTrigger((n) => n + 1);
+      return;
+    }
+    if (activeTab === 'perifericos') {
+      setPerCreateTrigger((n) => n + 1);
+      return;
+    }
+    setExtCreateTrigger((n) => n + 1);
+  }
+
+  async function handleExportCurrent() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const wb = new ExcelJS.Workbook();
+
+    if (activeTab === 'monitores') {
+      const ws = wb.addWorksheet('Monitores en Averia');
+      ws.addRow(['#', 'Serial', 'Responsable']);
+      for (const m of extraStore.monitores) {
+        ws.addRow([m.identificacion ?? '', m.serial, m.responsable ?? '']);
+      }
+      const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+      await triggerExcelDownload(buf, `Monitores_en_Averia_${stamp}.xlsx`);
+      store.pushToast('success', `Excel de Monitores en Avería (${extraStore.monitores.length}) exportado.`);
+      return;
+    }
+
+    if (activeTab === 'pc_averia') {
+      const ws = wb.addWorksheet('PC en Averia');
+      ws.addRow(['Serial', 'Modelo', 'Cargador', 'Responsable']);
+      for (const p of extraStore.pcsAveria) {
+        ws.addRow([
+          p.serial_pc,
+          p.marca_modelo ?? '',
+          p.serial_cargador ?? '',
+          p.responsable ?? '',
+        ]);
+      }
+      const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+      await triggerExcelDownload(buf, `PC_en_Averia_${stamp}.xlsx`);
+      store.pushToast('success', `Excel de PC en Avería (${extraStore.pcsAveria.length}) exportado.`);
+      return;
+    }
+
+    if (activeTab === 'perifericos') {
+      const ws = wb.addWorksheet('Mouse y Teclado');
+      ws.addRow(['Tipo', 'Serial', 'Modelo', 'Responsable']);
+      for (const p of extraStore.perifericos) {
+        ws.addRow([p.tipo, p.serial, p.modelo ?? '', p.responsable ?? '']);
+      }
+      const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+      await triggerExcelDownload(buf, `Mouse_y_Teclado_${stamp}.xlsx`);
+      store.pushToast('success', `Excel de Mouse y Teclado (${extraStore.perifericos.length}) exportado.`);
+      return;
+    }
+
+    if (activeTab === 'impresoras') {
+      const ws = wb.addWorksheet('Impresoras');
+      ws.addRow(['Serial', 'Marca / Modelo', 'Referencia', 'IP', 'Piso', 'Nota', 'Estado']);
+      for (const imp of store.impresoras) {
+        ws.addRow([
+          imp.serial,
+          imp.marca_modelo,
+          imp.codigo_referencia ?? '',
+          imp.ip ?? '',
+          imp.piso ?? '',
+          imp.ubicacion_nota ?? '',
+          imp.estado,
+        ]);
+      }
+      const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+      await triggerExcelDownload(buf, `Impresoras_${stamp}.xlsx`);
+      store.pushToast('success', `Excel de Impresoras (${store.impresoras.length}) exportado.`);
+      return;
+    }
+
+    if (activeTab === 'telefonos') {
+      const ws = wb.addWorksheet('Telefonos Fijos');
+      ws.addRow(['Modelo', 'Cantidad', 'Ubicación', 'Observación']);
+      for (const tel of store.telefonos) {
+        ws.addRow([tel.modelo, tel.cantidad, tel.ubicacion ?? '', tel.observacion ?? '']);
+      }
+      const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+      await triggerExcelDownload(buf, `Telefonos_Fijos_${stamp}.xlsx`);
+      store.pushToast('success', 'Excel de Teléfonos Fijos exportado.');
+      return;
+    }
+
+    const ws = wb.addWorksheet('Soporte Externo');
+    ws.addRow([
+      'CASO',
+      'CLIENTE',
+      'CIUDAD',
+      'DIRECCION',
+      'ASIGNADO A',
+      'CELULAR',
+      'CC',
+      'OBSERVACIONES',
+      'ESTADO',
+    ]);
+    for (const r of soporteExternoList) {
+      ws.addRow([
+        r.caso,
+        r.cliente ?? '',
+        r.ciudad ?? '',
+        r.direccion ?? '',
+        r.asignado_a ?? '',
+        r.celular ?? '',
+        r.cc ?? '',
+        r.observaciones ?? '',
+        r.estado,
+      ]);
+    }
+    const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+    await triggerExcelDownload(buf, `Soporte_Externo_${stamp}.xlsx`);
+    store.pushToast('success', `Excel de Soporte Externo (${soporteExternoList.length}) exportado.`);
+  }
+
+  async function handleCopyIp(ip: string) {
+    try {
+      await navigator.clipboard.writeText(ip);
+      store.pushToast('info', `IP ${ip} copiada al portapapeles.`);
+    } catch {
+      store.pushToast('info', `IP: ${ip}`);
+    }
+  }
+
+  const counts = {
+    soporte_externo: soporteExternoList.length,
+    monitores: extraStore.monitores.length,
+    pc_averia: extraStore.pcsAveria.length,
+    perifericos: extraStore.perifericos.length,
+    impresoras: store.impresoras.length,
+    telefonos: store.telefonos.reduce((sum, t) => sum + t.cantidad, 0),
+  };
+
+  return (
+    <>
+      <AppShell
+        activeTab={activeTab}
+        onSelectTab={(tab) => setActiveTab(tab)}
+        counts={counts}
+        userEmail={user.email ?? 'usuario'}
+        realtimeConnected={store.realtimeConnected}
+        onOpenSearch={() => setSearchOpen(true)}
+        onCreateNew={handleCreateNew}
+        onExportCurrent={handleExportCurrent}
+        onSignOut={signOut}
+      >
+        {store.loading && casosStore.loading && store.impresoras.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-sm text-slate-500">
+            Cargando datos desde Supabase...
+          </div>
+        ) : (
+          <>
+            {activeTab === 'soporte_externo' && (
+              <CasosExternosView
+                items={soporteExternoList}
+                onCreate={casosStore.createCasoExterno}
+                onUpdate={casosStore.updateCasoExterno}
+                onDelete={(item) => setDeleteTarget({ kind: 'caso_externo', item })}
+                externalCreateTrigger={extCreateTrigger}
+              />
+            )}
+
+            {activeTab === 'monitores' && (
+              <MonitoresView
+                items={extraStore.monitores}
+                allComponents={extraStore.allComponents}
+                getRelatedComponents={extraStore.getRelatedComponents}
+                onLink={extraStore.linkComponents}
+                onUnlink={extraStore.unlinkComponent}
+                onCreate={extraStore.createMonitor}
+                onUpdate={extraStore.updateMonitor}
+                onDelete={(item) => setDeleteTarget({ kind: 'monitor', item })}
+                externalCreateTrigger={monCreateTrigger}
+              />
+            )}
+
+            {activeTab === 'pc_averia' && (
+              <PcAveriaView
+                items={extraStore.pcsAveria}
+                allComponents={extraStore.allComponents}
+                getRelatedComponents={extraStore.getRelatedComponents}
+                onLink={extraStore.linkComponents}
+                onUnlink={extraStore.unlinkComponent}
+                onCreate={extraStore.createPcAveria}
+                onUpdate={extraStore.updatePcAveria}
+                onDelete={(item) => setDeleteTarget({ kind: 'pc_averia', item })}
+                externalCreateTrigger={pcCreateTrigger}
+              />
+            )}
+
+            {activeTab === 'perifericos' && (
+              <PerifericosView
+                items={extraStore.perifericos}
+                allComponents={extraStore.allComponents}
+                getRelatedComponents={extraStore.getRelatedComponents}
+                onLink={extraStore.linkComponents}
+                onUnlink={extraStore.unlinkComponent}
+                onCreate={extraStore.createPeriferico}
+                onUpdate={extraStore.updatePeriferico}
+                onDelete={(item) => setDeleteTarget({ kind: 'periferico', item })}
+                externalCreateTrigger={perCreateTrigger}
+              />
+            )}
+
+            {activeTab === 'impresoras' && (
+              <ImpresorasView
+                impresoras={store.impresoras}
+                onCreate={store.createImpresora}
+                onUpdate={store.updateImpresora}
+                onDelete={(imp) => setDeleteTarget({ kind: 'impresora', item: imp })}
+                onCopyIp={handleCopyIp}
+                externalCreateTrigger={impCreateTrigger}
+              />
+            )}
+
+            {activeTab === 'telefonos' && (
+              <TelefonosView
+                telefonos={store.telefonos}
+                onCreate={store.createTelefono}
+                onAdjust={store.adjustTelefonoStock}
+                onDelete={(tel) => setDeleteTarget({ kind: 'telefono', item: tel })}
+                externalCreateTrigger={telCreateTrigger}
+              />
+            )}
+          </>
+        )}
+      </AppShell>
+
+      <CommandSearchDialog
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        soporteExterno={soporteExternoList}
+        monitores={extraStore.monitores}
+        pcsAveria={extraStore.pcsAveria}
+        perifericos={extraStore.perifericos}
+        impresoras={store.impresoras}
+        telefonos={store.telefonos}
+        onSelectSoporteExterno={() => setActiveTab('soporte_externo')}
+        onSelectMonitor={() => setActiveTab('monitores')}
+        onSelectPcAveria={() => setActiveTab('pc_averia')}
+        onSelectPeriferico={() => setActiveTab('perifericos')}
+        onSelectImpresora={() => setActiveTab('impresoras')}
+        onSelectTelefono={() => setActiveTab('telefonos')}
+      />
+
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        title={
+          deleteTarget?.kind === 'impresora'
+            ? '¿Eliminar impresora?'
+            : deleteTarget?.kind === 'caso_externo'
+              ? '¿Eliminar registro de Soporte Externo?'
+              : deleteTarget?.kind === 'monitor'
+                ? '¿Eliminar monitor?'
+                : deleteTarget?.kind === 'pc_averia'
+                  ? '¿Eliminar PC en avería?'
+                  : deleteTarget?.kind === 'periferico'
+                    ? `¿Eliminar ${deleteTarget.item.tipo.toLowerCase()}?`
+                    : '¿Eliminar modelo de teléfono?'
+        }
+        description={
+          deleteTarget?.kind === 'impresora'
+            ? `Se eliminará la impresora ${deleteTarget.item.serial} (${deleteTarget.item.marca_modelo}).`
+            : deleteTarget?.kind === 'caso_externo'
+              ? `Se eliminará el registro ${deleteTarget.item.caso}${deleteTarget.item.cliente ? ` (${deleteTarget.item.cliente})` : ''}.`
+              : deleteTarget?.kind === 'monitor'
+                ? `Se eliminará el monitor ${deleteTarget.item.serial}.`
+                : deleteTarget?.kind === 'pc_averia'
+                  ? `Se eliminará el PC ${deleteTarget.item.serial_pc}.`
+                  : deleteTarget?.kind === 'periferico'
+                    ? `Se eliminará ${deleteTarget.item.tipo} ${deleteTarget.item.serial}.`
+                    : deleteTarget?.kind === 'telefono'
+                      ? `Se eliminará el modelo ${deleteTarget.item.modelo} (${deleteTarget.item.cantidad} uds).`
+                      : ''
+        }
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          if (deleteTarget.kind === 'impresora') await store.deleteImpresora(deleteTarget.item.id);
+          if (deleteTarget.kind === 'telefono') await store.deleteTelefono(deleteTarget.item.id);
+          if (deleteTarget.kind === 'caso_externo') {
+            await casosStore.deleteCasoExterno(deleteTarget.item.id);
+          }
+          if (deleteTarget.kind === 'monitor') await extraStore.deleteMonitor(deleteTarget.item.id);
+          if (deleteTarget.kind === 'pc_averia') {
+            await extraStore.deletePcAveria(deleteTarget.item.id);
+          }
+          if (deleteTarget.kind === 'periferico') {
+            await extraStore.deletePeriferico(deleteTarget.item.id);
+          }
+        }}
+      />
+
+      <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />
+    </>
+  );
+}

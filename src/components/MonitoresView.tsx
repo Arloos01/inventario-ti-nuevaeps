@@ -1,0 +1,336 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Monitor, Save, Search, Trash2, X } from 'lucide-react';
+import type {
+  ComponenteRef,
+  MonitorInput,
+  MonitorItem,
+  TipoComponenteRelacion,
+} from '../types/inventory';
+import { RelatedComponentsSection } from './RelatedComponentsSection';
+
+interface MonitoresViewProps {
+  items: MonitorItem[];
+  allComponents: ComponenteRef[];
+  getRelatedComponents: (tipo: TipoComponenteRelacion, id: string) => ComponenteRef[];
+  onLink: (
+    aTipo: TipoComponenteRelacion,
+    aId: string,
+    bTipo: TipoComponenteRelacion,
+    bId: string
+  ) => Promise<boolean>;
+  onUnlink: (tipo: TipoComponenteRelacion, id: string) => Promise<boolean>;
+  onCreate: (input: MonitorInput) => Promise<MonitorItem | null>;
+  onUpdate: (
+    id: string,
+    patch: Partial<MonitorInput>,
+    msg?: string
+  ) => Promise<MonitorItem | null>;
+  onDelete: (item: MonitorItem) => void;
+  externalCreateTrigger: number;
+}
+
+function normalizeStr(v: string): string {
+  return v
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+const numCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
+export function MonitoresView({
+  items,
+  allComponents,
+  getRelatedComponents,
+  onLink,
+  onUnlink,
+  onCreate,
+  onUpdate,
+  onDelete,
+  externalCreateTrigger,
+}: MonitoresViewProps) {
+  const [search, setSearch] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<MonitorItem | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const [numero, setNumero] = useState('');
+  const [serial, setSerial] = useState('');
+  const [responsable, setResponsable] = useState('');
+  const [pendingLinks, setPendingLinks] = useState<ComponenteRef[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const nextNumero = useMemo(() => {
+    let maxNum = 0;
+    for (const item of items) {
+      const n = Number(item.identificacion);
+      if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+    }
+    return String(Math.max(maxNum, items.length) + 1);
+  }, [items]);
+
+  const prevTrigger = useRef(externalCreateTrigger);
+  useEffect(() => {
+    if (externalCreateTrigger !== prevTrigger.current) {
+      prevTrigger.current = externalCreateTrigger;
+      openCreate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalCreateTrigger]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (modalOpen && !dialog.open) dialog.showModal();
+    else if (!modalOpen && dialog.open) dialog.close();
+  }, [modalOpen]);
+
+  function openCreate() {
+    setEditing(null);
+    setNumero(nextNumero);
+    setSerial('');
+    setResponsable('');
+    setPendingLinks([]);
+    setModalOpen(true);
+  }
+
+  function openEdit(row: MonitorItem) {
+    setEditing(row);
+    setNumero(row.identificacion ?? '');
+    setSerial(row.serial);
+    setResponsable(row.responsable ?? '');
+    setPendingLinks([]);
+    setModalOpen(true);
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!serial.trim()) return;
+    setSaving(true);
+    try {
+      const payload: MonitorInput = {
+        identificacion: numero.trim() || nextNumero,
+        serial: serial.trim().toUpperCase(),
+        responsable: responsable.trim() || null,
+      };
+      if (editing) {
+        await onUpdate(editing.id, payload);
+      } else {
+        const created = await onCreate(payload);
+        if (created && pendingLinks.length > 0) {
+          for (const ref of pendingLinks) {
+            await onLink('monitor', created.id, ref.tipo, ref.id);
+          }
+        }
+      }
+      setModalOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const filtered = useMemo(() => {
+    const tokens = normalizeStr(search).split(/\s+/).filter(Boolean);
+    const list =
+      tokens.length === 0
+        ? items
+        : items.filter((item) => {
+            const hay = normalizeStr(
+              [item.identificacion, item.serial, item.responsable].filter(Boolean).join(' ')
+            );
+            return tokens.every((t) => hay.includes(t));
+          });
+    return [...list].sort((a, b) =>
+      numCollator.compare(a.identificacion ?? '', b.identificacion ?? '')
+    );
+  }, [items, search]);
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div className="p-4 border-b border-slate-200 space-y-3">
+        <div className="flex items-center gap-2">
+          <Monitor className="w-5 h-5 text-rose-600" aria-hidden="true" />
+          <h1 className="text-base font-bold text-slate-900">Monitores en Avería</h1>
+          <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+            {items.length}
+          </span>
+        </div>
+
+        <div className="relative">
+          <Search
+            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por número, serial o responsable..."
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+      </div>
+
+      <div className="table-wrapper max-h-[74vh]">
+        <table className="w-full min-w-[520px] border-separate border-spacing-0 text-left text-xs">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+            <tr>
+              <th scope="col" className="border-b border-slate-200 px-4 py-3 w-20">#</th>
+              <th scope="col" className="border-b border-slate-200 px-4 py-3">Serial</th>
+              <th scope="col" className="border-b border-slate-200 px-4 py-3">Responsable</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={3} className="px-6 py-14 text-center text-sm text-slate-500">
+                  {items.length === 0
+                    ? 'Aún no hay monitores en avería. Haz clic en "+ Nuevo monitor" arriba para agregar el primero.'
+                    : 'No hay monitores que coincidan con tu búsqueda.'}
+                </td>
+              </tr>
+            )}
+            {filtered.map((m, idx) => (
+              <tr
+                key={m.id}
+                onClick={() => openEdit(m)}
+                className="hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <td className="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">
+                  {m.identificacion ?? idx + 1}
+                </td>
+                <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                  {m.serial}
+                </td>
+                <td className="px-4 py-3 font-medium text-slate-900">{m.responsable ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
+        <span>
+          Mostrando <strong className="text-slate-800">{filtered.length}</strong> de{' '}
+          <strong className="text-slate-800">{items.length}</strong> monitores en avería
+        </span>
+        <span>Haz clic en cualquier fila para editar, relacionar componentes o eliminar</span>
+      </div>
+
+      <dialog
+        ref={dialogRef}
+        onClose={() => setModalOpen(false)}
+        onClick={(e) => {
+          if (e.target === dialogRef.current) setModalOpen(false);
+        }}
+        className="m-auto w-[min(520px,calc(100vw-2rem))] max-h-[90vh] rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl overflow-hidden"
+      >
+        <form onSubmit={handleSubmit} className="flex flex-col max-h-[90vh]">
+          <div className="flex items-center justify-between bg-slate-900 text-white px-5 py-4">
+            <h2 className="text-sm font-bold">
+              {editing
+                ? `Editar monitor #${editing.identificacion ?? ''}`
+                : `Nuevo monitor en avería (#${numero || nextNumero})`}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="p-1 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-5 space-y-3 text-xs overflow-y-auto">
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">Número (#)</label>
+              <input
+                type="text"
+                value={numero}
+                onChange={(e) => setNumero(e.target.value)}
+                placeholder="1, 2, 3..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">Serial *</label>
+              <input
+                type="text"
+                required
+                value={serial}
+                onChange={(e) => setSerial(e.target.value)}
+                placeholder="Ej. 3CQ20701HY"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase"
+              />
+            </div>
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">Responsable</label>
+              <input
+                type="text"
+                value={responsable}
+                onChange={(e) => setResponsable(e.target.value)}
+                placeholder="Nombre del responsable"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <RelatedComponentsSection
+              currentTipo="monitor"
+              currentId={editing?.id ?? null}
+              allComponents={allComponents}
+              relatedComponents={editing ? getRelatedComponents('monitor', editing.id) : []}
+              pendingLinks={pendingLinks}
+              onAddPending={(ref) => setPendingLinks((prev) => [...prev, ref])}
+              onRemovePending={(ref) =>
+                setPendingLinks((prev) =>
+                  prev.filter((p) => !(p.tipo === ref.tipo && p.id === ref.id))
+                )
+              }
+              onLink={async (t, id) => {
+                if (!editing) return;
+                await onLink('monitor', editing.id, t, id);
+              }}
+              onUnlink={async (t, id) => {
+                await onUnlink(t, id);
+              }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+            {editing ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = editing;
+                  setModalOpen(false);
+                  onDelete(target);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-semibold text-rose-700 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                Eliminar
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                {saving ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  );
+}

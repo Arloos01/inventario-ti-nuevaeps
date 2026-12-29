@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Download,
   Headphones,
+  History,
   LogOut,
   MapPin,
   Monitor,
@@ -55,6 +56,8 @@ interface AppShellProps {
   onToggleTheme: () => void;
   onOpenSearch: () => void;
   onOpenScanner: () => void;
+  onOpenHistorial: () => void;
+  historialCount: number;
   onCreateNew: () => void;
   onExportCurrent: () => void;
   onSignOut: () => void;
@@ -99,6 +102,8 @@ export function AppShell({
   onToggleTheme,
   onOpenSearch,
   onOpenScanner,
+  onOpenHistorial,
+  historialCount,
   onCreateNew,
   onExportCurrent,
   onSignOut,
@@ -597,6 +602,21 @@ export function AppShell({
                   <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
                 ) : (
                   <Moon className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenHistorial}
+                title="Ver historial completo de cambios"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 transition-all active:scale-95 cursor-pointer"
+              >
+                <History className="w-4 h-4 text-sky-600" aria-hidden="true" />
+                <span className="hidden sm:inline">Historial</span>
+                {historialCount > 0 && (
+                  <span className="rounded-full bg-slate-100 border border-slate-200 px-1.5 py-0.2 text-[10px] font-bold tabular-nums text-slate-600">
+                    {historialCount}
+                  </span>
                 )}
               </button>
 

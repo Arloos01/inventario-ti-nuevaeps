@@ -40,6 +40,7 @@ import { AdminEquiposView } from './components/AdminEquiposView';
 import { AdminMonitoresView } from './components/AdminMonitoresView';
 import { AdminCargadoresView } from './components/AdminCargadoresView';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
+import { HISTORIAL_TABLA_LABELS, HistorialModal } from './components/HistorialView';
 import {
   getMoveDestination,
   isScanTargetTab,
@@ -70,6 +71,7 @@ export default function App() {
   const [adminTab, setAdminTab] = useState<AdminTab>('admin_edificio');
   const [searchOpen, setSearchOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [historialOpen, setHistorialOpen] = useState(false);
   const [scannedPrompt, setScannedPrompt] = useState<{
     serial: string;
     existingMatch: ExistingScanMatch | null;
@@ -597,6 +599,26 @@ export default function App() {
     const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
     await triggerExcelDownload(buf, `Soporte_Externo_${stamp}.xlsx`);
     store.pushToast('success', `Excel de Soporte Externo (${soporteExternoList.length}) exportado.`);
+  }
+
+  async function handleExportHistorial() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Historial de Cambios');
+    ws.addRow(['Fecha', 'Usuario', 'Acción', 'Sección', 'Resumen', 'Campos modificados']);
+    for (const h of store.historial) {
+      ws.addRow([
+        new Date(h.created_at).toLocaleString('es-CO'),
+        h.usuario_email ?? 'Sistema',
+        h.accion === 'INSERT' ? 'CREADO' : h.accion === 'UPDATE' ? 'MODIFICADO' : 'ELIMINADO',
+        HISTORIAL_TABLA_LABELS[h.tabla] ?? h.tabla,
+        h.resumen ?? h.registro_id,
+        (h.campos_modificados ?? []).join(', '),
+      ]);
+    }
+    const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+    await triggerExcelDownload(buf, `Historial_Cambios_${stamp}.xlsx`);
+    store.pushToast('success', `Excel del Historial (${store.historial.length} cambios) exportado.`);
   }
 
   async function handleCopyIp(ip: string) {
@@ -1350,6 +1372,11 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenScanner={() => setScannerOpen(true)}
+        onOpenHistorial={() => {
+          setHistorialOpen(true);
+          void store.fetchHistorial();
+        }}
+        historialCount={store.historial.length}
         onCreateNew={handleCreateNew}
         onExportCurrent={handleExportCurrent}
         onSignOut={signOut}
@@ -1719,6 +1746,14 @@ export default function App() {
           setScannerOpen(true);
         }}
         onClose={() => setScannedPrompt(null)}
+      />
+
+      <HistorialModal
+        open={historialOpen}
+        historial={store.historial}
+        onRefresh={store.fetchHistorial}
+        onExport={handleExportHistorial}
+        onClose={() => setHistorialOpen(false)}
       />
 
       <ToastContainer toasts={store.toasts} onDismiss={store.dismissToast} />

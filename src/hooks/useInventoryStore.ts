@@ -51,7 +51,7 @@ export function useInventoryStore(enabled: boolean) {
       .from('historial_cambios')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(200);
+      .limit(500);
     if (!error && data) {
       setHistorial(data as HistorialCambio[]);
     }
@@ -69,7 +69,7 @@ export function useInventoryStore(enabled: boolean) {
           .from('historial_cambios')
           .select('*')
           .order('created_at', { ascending: false })
-          .limit(200),
+          .limit(500),
       ]);
 
       if (eqRes.error) throw eqRes.error;
@@ -150,6 +150,16 @@ export function useInventoryStore(enabled: boolean) {
             setTelefonos((prev) => prev.filter((t) => t.id !== oldId));
           }
           void fetchHistorial();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'historial_cambios' },
+        (payload) => {
+          const row = payload.new as HistorialCambio;
+          setHistorial((prev) =>
+            prev.some((h) => h.id === row.id) ? prev : [row, ...prev].slice(0, 500)
+          );
         }
       )
       .subscribe((status) => {
@@ -473,6 +483,7 @@ export function useInventoryStore(enabled: boolean) {
     pushToast,
     dismissToast,
     refreshAll,
+    fetchHistorial,
     createEquipo,
     updateEquipo,
     deleteEquipo,

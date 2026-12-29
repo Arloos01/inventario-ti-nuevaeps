@@ -96,9 +96,23 @@ export type TelefonoFijoInput = Omit<
   'id' | 'created_at' | 'updated_at' | 'updated_by' | 'updated_by_email'
 >;
 
+export type HistorialTabla =
+  | 'equipos'
+  | 'impresoras'
+  | 'telefonos_fijos'
+  | 'monitores'
+  | 'pc_averia'
+  | 'perifericos_averia'
+  | 'cargadores_averia'
+  | 'casos_externos'
+  | 'admin_equipos'
+  | 'admin_monitores'
+  | 'admin_cargadores'
+  | 'componente_grupos';
+
 export interface HistorialCambio {
   id: number;
-  tabla: 'equipos' | 'impresoras' | 'telefonos_fijos';
+  tabla: HistorialTabla;
   registro_id: string;
   accion: 'INSERT' | 'UPDATE' | 'DELETE';
   resumen: string | null;

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   BatteryCharging,
@@ -11,13 +11,14 @@ import {
   MonitorCheck,
   Moon,
   Mouse,
+  PanelLeftClose,
+  PanelLeftOpen,
   Phone,
   Plus,
   Printer,
   ScanBarcode,
   Search,
   Sun,
-  Warehouse,
   Wifi,
   WifiOff,
   Wrench,
@@ -51,6 +52,24 @@ interface AppShellProps {
   children: ReactNode;
 }
 
+interface NavEntry {
+  id: ActiveTab;
+  label: string;
+  icon: typeof Headphones;
+  badge: number;
+}
+
+const DOCK_STORAGE_KEY = 'inventario-ti-dock-collapsed';
+
+function getInitialDockCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(DOCK_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function getUserInitials(email: string): string {
   const local = (email.split('@')[0] ?? 'TI').replace(/[^a-zA-Z0-9]/g, '');
   return (local.slice(0, 2) || 'TI').toUpperCase();
@@ -73,16 +92,24 @@ export function AppShell({
   onSignOut,
   children,
 }: AppShellProps) {
-  const bodegaNavItems: Array<{
-    id: ActiveTab;
-    label: string;
-    icon: typeof Headphones;
-    badge: number;
-  }> = [
+  const [dockCollapsed, setDockCollapsed] = useState<boolean>(getInitialDockCollapsed);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DOCK_STORAGE_KEY, dockCollapsed ? '1' : '0');
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [dockCollapsed]);
+
+  const equiposNavItems: NavEntry[] = [
     { id: 'monitores', label: 'Monitores en Avería', icon: Monitor, badge: counts.monitores },
     { id: 'pc_averia', label: 'PC en Avería', icon: Wrench, badge: counts.pc_averia },
     { id: 'perifericos', label: 'Mouse y Teclado', icon: Mouse, badge: counts.perifericos },
     { id: 'cargadores', label: 'Cargadores', icon: BatteryCharging, badge: counts.cargadores },
+  ];
+
+  const otrosNavItems: NavEntry[] = [
     { id: 'impresoras', label: 'Impresoras', icon: Printer, badge: counts.impresoras },
     { id: 'telefonos', label: 'Teléfonos Fijos', icon: Phone, badge: counts.telefonos },
     {
@@ -92,6 +119,8 @@ export function AppShell({
       badge: counts.soporte_externo,
     },
   ];
+
+  const allBodegaNav = [...equiposNavItems, ...otrosNavItems];
 
   const createLabelMap: Partial<Record<ActiveTab, string>> = {
     soporte_externo: 'Nuevo soporte ext.',
@@ -105,146 +134,225 @@ export function AppShell({
   const createLabel = createLabelMap[activeTab] ?? 'Nuevo registro';
 
   const activeNavLabel =
-    bodegaNavItems.find((item) => item.id === activeTab)?.label ?? 'Bodega';
+    allBodegaNav.find((item) => item.id === activeTab)?.label ?? 'Bodega';
 
   const showSidebar = area !== 'home';
 
+  function renderDockNavItem(item: NavEntry) {
+    const Icon = item.icon;
+    const active = activeTab === item.id;
+
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => onSelectTab(item.id)}
+        title={`${item.label} (${item.badge})`}
+        className={`group relative flex items-center rounded-xl transition-all duration-150 cursor-pointer whitespace-nowrap ${
+          dockCollapsed
+            ? 'lg:justify-center lg:px-0 lg:py-2.5 px-3 py-2 gap-2'
+            : 'justify-between gap-2.5 px-3 py-2.5'
+        } text-[13px] font-medium ${
+          active
+            ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/25'
+            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+        }`}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Icon
+            className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-105 ${
+              active ? 'text-white' : 'text-slate-500 group-hover:text-sky-600'
+            }`}
+            aria-hidden="true"
+          />
+          <span className={dockCollapsed ? 'lg:hidden truncate' : 'truncate'}>{item.label}</span>
+        </span>
+
+        <span
+          className={`${
+            dockCollapsed ? 'lg:hidden' : ''
+          } rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums shrink-0 ${
+            active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          {item.badge.toLocaleString('es-CO')}
+        </span>
+
+        {dockCollapsed && item.badge > 0 && (
+          <span
+            aria-hidden="true"
+            className={`hidden lg:flex absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 items-center justify-center rounded-full text-[9px] font-bold tabular-nums border ${
+              active
+                ? 'bg-white text-sky-700 border-sky-200 shadow-xs'
+                : 'bg-slate-100 text-slate-700 border-slate-200'
+            }`}
+          >
+            {item.badge > 99 ? '99+' : item.badge}
+          </span>
+        )}
+      </button>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col lg:flex-row app-canvas">
-      {/* Sidebar — only shown once inside a section (Bodega / Edificio Administrativo) */}
+      {/* Option 3: Floating Collapsible Glass Dock Sidebar */}
       {showSidebar && (
-        <aside className="w-full lg:w-[270px] bg-gradient-to-b from-slate-950 via-[#0a1122] to-slate-950 text-slate-100 shrink-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/70 shadow-2xl shadow-slate-950/20">
-          <div className="px-4 py-4 border-b border-slate-800/70 flex items-center justify-between lg:block">
-            <button
-              type="button"
-              onClick={onGoHome}
-              title="Ir al inicio"
-              className="group flex items-center gap-3 w-full text-left rounded-2xl p-1.5 -m-1.5 hover:bg-white/[0.05] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500"
-            >
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 via-sky-500 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/30 group-hover:scale-105 transition-transform shrink-0">
-                <MonitorCheck className="w-5 h-5 text-white" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold tracking-tight text-white group-hover:text-sky-200 transition-colors truncate">
-                  Inventario TI
-                </div>
-                <div className="text-[11px] text-slate-400 truncate">NUEVA EPS · Atlántico</div>
-              </div>
-            </button>
-
-            <div className="lg:mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] text-slate-300">
-              {realtimeConnected ? (
-                <>
-                  <Wifi className="w-3 h-3 text-emerald-400" aria-hidden="true" />
-                  <span className="text-emerald-300 font-medium">En vivo</span>
-                </>
-              ) : (
-                <>
-                  <WifiOff className="w-3 h-3 text-amber-400" aria-hidden="true" />
-                  <span>Conectando...</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <nav
-            aria-label="Secciones"
-            className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:flex-1"
+        <aside
+          className={`surface-card w-full ${
+            dockCollapsed ? 'lg:w-[76px]' : 'lg:w-[264px]'
+          } shrink-0 flex flex-col bg-white/95 backdrop-blur-xl border-b lg:border border-slate-200/90 lg:rounded-2xl lg:m-3.5 lg:mr-0 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)] transition-[width] duration-200 ease-out overflow-hidden z-30`}
+        >
+          {/* Dock Header: Logo (returns home) + Collapse Toggle */}
+          <div
+            className={`px-3.5 py-3.5 border-b border-slate-200/80 flex items-center ${
+              dockCollapsed ? 'lg:flex-col lg:gap-2.5 justify-between' : 'justify-between gap-2'
+            }`}
           >
             <button
               type="button"
               onClick={onGoHome}
-              className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap text-slate-300 bg-white/[0.04] hover:bg-white/[0.09] hover:text-white border border-white/[0.07] transition-all cursor-pointer lg:mb-3 shrink-0"
+              title="Ir al inicio"
+              className={`group flex items-center gap-2.5 text-left rounded-xl p-1 -m-1 hover:bg-slate-100 transition-colors cursor-pointer min-w-0 ${
+                dockCollapsed ? 'lg:justify-center' : ''
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
-              Volver al inicio
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 via-sky-500 to-blue-600 flex items-center justify-center shadow-md shadow-sky-500/25 group-hover:scale-105 transition-transform shrink-0">
+                <MonitorCheck className="w-5 h-5 text-white" aria-hidden="true" />
+              </div>
+              <div className={dockCollapsed ? 'lg:hidden min-w-0' : 'min-w-0'}>
+                <div className="text-sm font-bold tracking-tight text-slate-900 truncate">
+                  Inventario TI
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
+                  <span>NUEVA EPS</span>
+                  {realtimeConnected ? (
+                    <Wifi
+                      className="w-3 h-3 text-emerald-500 shrink-0"
+                      aria-label="Sincronizado en vivo"
+                    />
+                  ) : (
+                    <WifiOff className="w-3 h-3 text-amber-500 shrink-0" aria-label="Conectando" />
+                  )}
+                </div>
+              </div>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setDockCollapsed((c) => !c)}
+              title={dockCollapsed ? 'Expandir menú' : 'Contraer menú'}
+              aria-label={dockCollapsed ? 'Expandir menú' : 'Contraer menú'}
+              className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
+            >
+              {dockCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
+            <div className="lg:hidden inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+              {realtimeConnected ? 'En vivo' : 'Conectando...'}
+            </div>
+          </div>
+
+          {/* Dock Navigation */}
+          <nav
+            aria-label="Secciones de Bodega"
+            className={`p-2.5 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto lg:flex-1 ${
+              dockCollapsed ? 'lg:items-stretch' : ''
+            }`}
+          >
             {area === 'bodega' ? (
               <>
-                <div className="hidden lg:flex items-center gap-1.5 px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                  <Warehouse className="w-3 h-3 text-amber-400" aria-hidden="true" />
-                  Bodega
+                {/* Group 1: Equipos */}
+                <div
+                  className={`${
+                    dockCollapsed ? 'lg:hidden' : 'hidden lg:block'
+                  } px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500`}
+                >
+                  Equipos
                 </div>
-                {bodegaNavItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onSelectTab(item.id)}
-                      className={`relative flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium whitespace-nowrap transition-all cursor-pointer ${
-                        active
-                          ? 'bg-sky-500/15 text-white border border-sky-400/35 shadow-sm shadow-sky-950/40'
-                          : 'text-slate-400 border border-transparent hover:bg-white/[0.05] hover:text-slate-100'
-                      }`}
-                    >
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="hidden lg:block absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-sky-400"
-                        />
-                      )}
-                      <span className="flex items-center gap-2.5">
-                        <Icon
-                          className={`w-4 h-4 shrink-0 ${active ? 'text-sky-400' : 'text-slate-500'}`}
-                          aria-hidden="true"
-                        />
-                        {item.label}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                          active
-                            ? 'bg-sky-400/20 text-sky-200 border border-sky-400/30'
-                            : 'bg-white/[0.06] text-slate-400'
-                        }`}
-                      >
-                        {item.badge.toLocaleString('es-CO')}
-                      </span>
-                    </button>
-                  );
-                })}
+                <div className="flex lg:flex-col gap-1 shrink-0">
+                  {equiposNavItems.map(renderDockNavItem)}
+                </div>
+
+                <div className="hidden lg:block my-1.5 border-t border-slate-200/80" />
+
+                {/* Group 2: Otros */}
+                <div
+                  className={`${
+                    dockCollapsed ? 'lg:hidden' : 'hidden lg:block'
+                  } px-3 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500`}
+                >
+                  Otros
+                </div>
+                <div className="flex lg:flex-col gap-1 shrink-0">
+                  {otrosNavItems.map(renderDockNavItem)}
+                </div>
               </>
             ) : (
-              <div className="hidden lg:block px-3 py-2 space-y-1">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                  <Building2 className="w-3 h-3 text-sky-400" aria-hidden="true" />
-                  Edificio Administrativo
+              <div className={`px-2 py-2 ${dockCollapsed ? 'lg:flex lg:justify-center' : ''}`}>
+                <div
+                  title="Edificio Administrativo"
+                  className="inline-flex items-center gap-2 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-xs font-semibold text-sky-700"
+                >
+                  <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className={dockCollapsed ? 'lg:hidden' : ''}>Administrativo</span>
                 </div>
-                <p className="text-xs text-slate-500 pt-1">Sección vacía por ahora</p>
               </div>
             )}
           </nav>
 
-          <div className="hidden lg:flex items-center justify-between gap-2.5 border-t border-slate-800/70 px-4 py-3.5 bg-white/[0.02]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sky-500/25 to-indigo-500/25 border border-sky-400/30 flex items-center justify-center text-[11px] font-bold text-sky-200 shrink-0">
-                {getUserInitials(userEmail)}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-slate-200 truncate" title={userEmail}>
-                  {userEmail}
-                </div>
-                <div className="text-[11px] text-slate-500">Soporte TI</div>
-              </div>
-            </div>
+          {/* Dock Footer: Back to Inicio + User */}
+          <div className="hidden lg:flex flex-col gap-2 border-t border-slate-200/80 p-2.5 bg-slate-50/50">
             <button
               type="button"
-              onClick={onSignOut}
-              title="Cerrar sesión"
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
+              onClick={onGoHome}
+              title="Volver al inicio"
+              className={`flex items-center rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 transition-colors cursor-pointer ${
+                dockCollapsed ? 'justify-center p-2.5' : 'gap-2 px-3 py-2'
+              }`}
             >
-              <LogOut className="w-4 h-4" />
+              <ArrowLeft className="w-3.5 h-3.5 text-sky-600 shrink-0" aria-hidden="true" />
+              <span className={dockCollapsed ? 'hidden' : ''}>Volver al inicio</span>
             </button>
+
+            <div
+              className={`flex items-center ${
+                dockCollapsed ? 'justify-center' : 'justify-between gap-2 px-1'
+              }`}
+            >
+              {!dockCollapsed && (
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-full bg-sky-50 border border-sky-200 flex items-center justify-center text-[10px] font-bold text-sky-700 shrink-0">
+                    {getUserInitials(userEmail)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-slate-800 truncate" title={userEmail}>
+                      {userEmail}
+                    </div>
+                  </div>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onSignOut}
+                title={`Cerrar sesión (${userEmail})`}
+                className="p-2 rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </aside>
       )}
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-xl border-b border-slate-200/80 px-4 sm:px-6 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3 max-w-[1600px] mx-auto">
+        <header className="sticky top-0 z-20 px-4 sm:px-6 pt-3 pb-0">
+          <div className="surface-card bg-white/90 backdrop-blur-xl border border-slate-200/90 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 max-w-[1600px] mx-auto">
             <div className="flex items-center gap-2.5 flex-1 min-w-[220px]">
               {area === 'home' ? (
                 <div className="flex items-center gap-2.5 shrink-0">
@@ -373,7 +481,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 space-y-5 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:px-6 lg:py-5 space-y-5 max-w-[1600px] w-full mx-auto">
           {children}
         </main>
       </div>

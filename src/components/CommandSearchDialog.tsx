@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BatteryCharging,
+  Building2,
   Headphones,
+  MapPin,
   Monitor,
   Mouse,
   Phone,
@@ -11,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AdminEquipoItem,
   CargadorItem,
   CasoExterno,
   Impresora,
@@ -25,6 +28,7 @@ import { EstadoCondicionBadge } from './EstadoCondicionControls';
 interface CommandSearchDialogProps {
   open: boolean;
   onClose: () => void;
+  adminEquipos: AdminEquipoItem[];
   soporteExterno: CasoExterno[];
   monitores: MonitorItem[];
   pcsAveria: PcAveriaItem[];
@@ -32,6 +36,7 @@ interface CommandSearchDialogProps {
   cargadores: CargadorItem[];
   impresoras: Impresora[];
   telefonos: TelefonoFijo[];
+  onSelectAdminEquipo: (item: AdminEquipoItem) => void;
   onSelectSoporteExterno: () => void;
   onSelectMonitor: () => void;
   onSelectPcAveria: () => void;
@@ -51,6 +56,7 @@ function normalizeStr(v: string): string {
 export function CommandSearchDialog({
   open,
   onClose,
+  adminEquipos,
   soporteExterno,
   monitores,
   pcsAveria,
@@ -58,6 +64,7 @@ export function CommandSearchDialog({
   cargadores,
   impresoras,
   telefonos,
+  onSelectAdminEquipo,
   onSelectSoporteExterno,
   onSelectMonitor,
   onSelectPcAveria,
@@ -86,6 +93,7 @@ export function CommandSearchDialog({
     const tokens = normalizeStr(query).split(/\s+/).filter(Boolean);
     if (tokens.length === 0) {
       return {
+        adminEquipos: adminEquipos.slice(0, 5),
         soporteExterno: soporteExterno.slice(0, 5),
         monitores: monitores.slice(0, 4),
         pcsAveria: pcsAveria.slice(0, 4),
@@ -95,6 +103,29 @@ export function CommandSearchDialog({
         telefonos: telefonos.slice(0, 3),
       };
     }
+
+    const adminMatches = adminEquipos
+      .filter((a) => {
+        const hay = normalizeStr(
+          [
+            a.tipo,
+            a.modelo,
+            a.serial_cpu,
+            a.serial_monitor,
+            a.serial_cargador,
+            a.responsable,
+            a.agrupacion,
+            a.piso,
+            a.observacion,
+            a.cmdb,
+            a.otro_responsable,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        );
+        return tokens.every((tk) => hay.includes(tk));
+      })
+      .slice(0, 10);
 
     const carMatches = cargadores
       .filter((c) => {
@@ -197,6 +228,7 @@ export function CommandSearchDialog({
       .slice(0, 5);
 
     return {
+      adminEquipos: adminMatches,
       soporteExterno: extMatches,
       monitores: monMatches,
       pcsAveria: pcMatches,
@@ -205,9 +237,20 @@ export function CommandSearchDialog({
       impresoras: impMatches,
       telefonos: telMatches,
     };
-  }, [query, soporteExterno, monitores, pcsAveria, perifericos, cargadores, impresoras, telefonos]);
+  }, [
+    query,
+    adminEquipos,
+    soporteExterno,
+    monitores,
+    pcsAveria,
+    perifericos,
+    cargadores,
+    impresoras,
+    telefonos,
+  ]);
 
   const totalMatches =
+    matches.adminEquipos.length +
     matches.soporteExterno.length +
     matches.monitores.length +
     matches.pcsAveria.length +
@@ -257,6 +300,56 @@ export function CommandSearchDialog({
           <div className="px-6 py-10 text-center text-sm text-slate-500">
             No se encontraron resultados para{' '}
             <span className="font-semibold text-slate-700">“{query}”</span>.
+          </div>
+        )}
+
+        {matches.adminEquipos.length > 0 && (
+          <div className="p-2">
+            <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Edificio Administrativo y Municipios ({matches.adminEquipos.length})
+            </div>
+            {matches.adminEquipos.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSelectAdminEquipo(a);
+                }}
+                className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-sky-50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  {a.sede === 'municipios_atlantico' ? (
+                    <MapPin className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Building2 className="w-4 h-4 text-sky-600 mt-0.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-semibold text-slate-900 truncate">
+                      {[a.serial_cpu, a.serial_monitor, a.modelo].filter(Boolean).join(' · ') ||
+                        a.responsable ||
+                        'Sin serial'}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">
+                      {[
+                        a.responsable,
+                        a.sede === 'municipios_atlantico'
+                          ? a.agrupacion
+                          : a.piso
+                            ? `Piso ${a.piso}`
+                            : 'Edificio Admin.',
+                        a.observacion,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">
+                  {a.sede === 'municipios_atlantico' ? 'Municipio' : 'Edificio'}
+                </span>
+              </button>
+            ))}
           </div>
         )}
 

@@ -1,12 +1,14 @@
 import { ArrowRight, Building2, Warehouse } from 'lucide-react';
 
 interface AreaSelectorViewProps {
+  adminTotal: number;
   bodegaTotal: number;
   onSelectAdministrativo: () => void;
   onSelectBodega: () => void;
 }
 
 export function AreaSelectorView({
+  adminTotal,
   bodegaTotal,
   onSelectAdministrativo,
   onSelectBodega,
@@ -51,10 +53,10 @@ export function AreaSelectorView({
             <div className="p-5 flex items-center justify-between gap-3 flex-1">
               <div>
                 <p className="text-xs font-medium text-slate-500">
-                  Gestión de equipos de la sede administrativa
+                  Edificio Administrativo (por pisos) y Municipios del Atlántico
                 </p>
-                <span className="mt-2 inline-flex rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                  Vacío por ahora
+                <span className="mt-2 inline-flex rounded-full bg-sky-50 border border-sky-200 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 tabular-nums">
+                  {adminTotal.toLocaleString('es-CO')} registros
                 </span>
               </div>
               <span className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-600 group-hover:bg-sky-600 group-hover:text-white flex items-center justify-center transition-colors shrink-0">

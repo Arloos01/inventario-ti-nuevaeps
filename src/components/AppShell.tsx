@@ -7,6 +7,7 @@ import {
   Download,
   Headphones,
   LogOut,
+  MapPin,
   Monitor,
   MonitorCheck,
   Moon,
@@ -23,7 +24,7 @@ import {
   WifiOff,
   Wrench,
 } from 'lucide-react';
-import type { ActiveTab, AppArea } from '../types/inventory';
+import type { ActiveTab, AdminTab, AppArea } from '../types/inventory';
 
 interface AppShellProps {
   area: AppArea;
@@ -31,6 +32,12 @@ interface AppShellProps {
   onGoHome: () => void;
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
+  adminTab: AdminTab;
+  onSelectAdminTab: (tab: AdminTab) => void;
+  adminCounts: {
+    edificio: number;
+    municipios: number;
+  };
   counts: {
     soporte_externo: number;
     monitores: number;
@@ -80,6 +87,9 @@ export function AppShell({
   onGoHome,
   activeTab,
   onSelectTab,
+  adminTab,
+  onSelectAdminTab,
+  adminCounts,
   counts,
   userEmail,
   realtimeConnected,
@@ -131,10 +141,39 @@ export function AppShell({
     impresoras: 'Nueva impresora',
     telefonos: 'Nuevo teléfono',
   };
-  const createLabel = createLabelMap[activeTab] ?? 'Nuevo registro';
+  const createLabel =
+    area === 'administrativo'
+      ? adminTab === 'admin_municipios'
+        ? 'Nuevo registro'
+        : 'Nuevo equipo'
+      : createLabelMap[activeTab] ?? 'Nuevo registro';
 
   const activeNavLabel =
-    allBodegaNav.find((item) => item.id === activeTab)?.label ?? 'Bodega';
+    area === 'administrativo'
+      ? adminTab === 'admin_municipios'
+        ? 'Municipios Atlántico'
+        : 'Edificio Administrativo'
+      : allBodegaNav.find((item) => item.id === activeTab)?.label ?? 'Bodega';
+
+  const adminNavItems: Array<{
+    id: AdminTab;
+    label: string;
+    icon: typeof Building2;
+    badge: number;
+  }> = [
+    {
+      id: 'admin_edificio',
+      label: 'Edificio Administrativo',
+      icon: Building2,
+      badge: adminCounts.edificio,
+    },
+    {
+      id: 'admin_municipios',
+      label: 'Municipios Atlántico',
+      icon: MapPin,
+      badge: adminCounts.municipios,
+    },
+  ];
 
   const showSidebar = area !== 'home';
 
@@ -285,15 +324,66 @@ export function AppShell({
                 </div>
               </>
             ) : (
-              <div className={`px-2 py-2 ${dockCollapsed ? 'lg:flex lg:justify-center' : ''}`}>
+              <>
                 <div
-                  title="Edificio Administrativo"
-                  className="inline-flex items-center gap-2 rounded-xl bg-sky-50 border border-sky-200 px-3 py-2 text-xs font-semibold text-sky-700"
+                  className={`${
+                    dockCollapsed ? 'lg:hidden' : 'hidden lg:block'
+                  } px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-slate-500`}
                 >
-                  <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span className={dockCollapsed ? 'lg:hidden' : ''}>Administrativo</span>
+                  Sedes
                 </div>
-              </div>
+                <div
+                  className={`flex lg:flex-col shrink-0 ${
+                    dockCollapsed ? 'lg:gap-2 gap-1' : 'gap-1'
+                  }`}
+                >
+                  {adminNavItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = adminTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onSelectAdminTab(item.id)}
+                        title={`${item.label} (${item.badge})`}
+                        aria-label={`${item.label} (${item.badge})`}
+                        className={`group relative flex items-center rounded-xl transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                          dockCollapsed
+                            ? 'lg:w-11 lg:h-11 lg:mx-auto lg:p-0 lg:justify-center px-3 py-2 gap-2'
+                            : 'justify-between gap-2.5 px-3 py-2.5'
+                        } text-[13px] font-medium ${
+                          active
+                            ? 'bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/25'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`${
+                              dockCollapsed ? 'lg:w-[19px] lg:h-[19px]' : ''
+                            } w-4 h-4 shrink-0 transition-transform group-hover:scale-105 ${
+                              active ? 'text-white' : 'text-slate-500 group-hover:text-sky-600'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className={dockCollapsed ? 'lg:hidden truncate' : 'truncate'}>
+                            {item.label}
+                          </span>
+                        </span>
+                        <span
+                          className={`${
+                            dockCollapsed ? 'lg:hidden' : ''
+                          } rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums shrink-0 ${
+                            active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {item.badge.toLocaleString('es-CO')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </nav>
 
@@ -379,12 +469,8 @@ export function AppShell({
                   </button>
                   <div className="hidden xl:flex items-center gap-1 text-xs font-medium text-slate-500 pr-1">
                     <span>{area === 'bodega' ? 'Bodega' : 'Administrativo'}</span>
-                    {area === 'bodega' && (
-                      <>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                        <span className="font-semibold text-slate-800">{activeNavLabel}</span>
-                      </>
-                    )}
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                    <span className="font-semibold text-slate-800">{activeNavLabel}</span>
                   </div>
                 </div>
               )}
@@ -429,7 +515,7 @@ export function AppShell({
                 Escanear
               </button>
 
-              {area === 'bodega' && (
+              {area !== 'home' && (
                 <>
                   <button
                     type="button"

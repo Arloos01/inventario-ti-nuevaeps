@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import ExcelJS from 'exceljs';
 import type {
   ActiveTab,
+  AdminEquipoItem,
+  AdminTab,
   AppArea,
   CargadorItem,
   CasoExterno,
@@ -18,6 +20,7 @@ import { useTheme } from './hooks/useTheme';
 import { useInventoryStore } from './hooks/useInventoryStore';
 import { useCasosStore } from './hooks/useCasosStore';
 import { useMonitoresAveriaStore } from './hooks/useMonitoresAveriaStore';
+import { useAdminEquiposStore } from './hooks/useAdminEquiposStore';
 import { LoginView } from './components/LoginView';
 import { AppShell } from './components/AppShell';
 import { CommandSearchDialog } from './components/CommandSearchDialog';
@@ -31,7 +34,7 @@ import { ImpresorasView } from './components/ImpresorasView';
 import { TelefonosView } from './components/TelefonosView';
 import { ToastContainer } from './components/ToastContainer';
 import { AreaSelectorView } from './components/AreaSelectorView';
-import { EdificioAdminEmptyView } from './components/EdificioAdminEmptyView';
+import { AdminEquiposView } from './components/AdminEquiposView';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import {
   isScanTargetTab,
@@ -48,9 +51,11 @@ export default function App() {
   const store = useInventoryStore(Boolean(session));
   const casosStore = useCasosStore(Boolean(session), store.pushToast);
   const extraStore = useMonitoresAveriaStore(Boolean(session), store.pushToast);
+  const adminStore = useAdminEquiposStore(Boolean(session), store.pushToast);
 
   const [area, setArea] = useState<AppArea>('home');
   const [activeTab, setActiveTab] = useState<ActiveTab>('monitores');
+  const [adminTab, setAdminTab] = useState<AdminTab>('admin_edificio');
   const [searchOpen, setSearchOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannedPrompt, setScannedPrompt] = useState<{
@@ -74,6 +79,7 @@ export default function App() {
     | { kind: 'pc_averia'; item: PcAveriaItem }
     | { kind: 'periferico'; item: PerifericoAveriaItem }
     | { kind: 'cargador'; item: CargadorItem }
+    | { kind: 'admin_equipo'; item: AdminEquipoItem }
     | null
   >(null);
 
@@ -84,6 +90,7 @@ export default function App() {
   const [pcCreateTrigger, setPcCreateTrigger] = useState(0);
   const [perCreateTrigger, setPerCreateTrigger] = useState(0);
   const [carCreateTrigger, setCarCreateTrigger] = useState(0);
+  const [adminCreateTrigger, setAdminCreateTrigger] = useState(0);
 
   // Global Ctrl+K shortcut
   useEffect(() => {
@@ -114,6 +121,10 @@ export default function App() {
   );
 
   function handleCreateNew() {
+    if (area === 'administrativo') {
+      setAdminCreateTrigger((n) => n + 1);
+      return;
+    }
     if (activeTab === 'impresoras') {
       setImpCreateTrigger((n) => n + 1);
       return;
@@ -144,6 +155,78 @@ export default function App() {
   async function handleExportCurrent() {
     const stamp = new Date().toISOString().slice(0, 10);
     const wb = new ExcelJS.Workbook();
+
+    if (area === 'administrativo') {
+      if (adminTab === 'admin_municipios') {
+        const ws = wb.addWorksheet('Municipios Atlantico');
+        ws.addRow([
+          'Tipo',
+          'Modelo',
+          'Serial CPU',
+          'Serial Monitor',
+          'Responsable',
+          'Municipio',
+          'Observación',
+          'CMDB',
+          'Otro Responsable',
+        ]);
+        for (const r of adminStore.municipiosEquipos) {
+          ws.addRow([
+            r.tipo ?? '',
+            r.modelo ?? '',
+            r.serial_cpu ?? '',
+            r.serial_monitor ?? '',
+            r.responsable ?? '',
+            r.agrupacion ?? '',
+            r.observacion ?? '',
+            r.cmdb ?? '',
+            r.otro_responsable ?? '',
+          ]);
+        }
+        const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+        await triggerExcelDownload(buf, `Municipios_Atlantico_${stamp}.xlsx`);
+        store.pushToast(
+          'success',
+          `Excel de Municipios Atlántico (${adminStore.municipiosEquipos.length}) exportado.`
+        );
+        return;
+      }
+
+      const ws = wb.addWorksheet('Edificio Administrativo');
+      ws.addRow([
+        'Tipo',
+        'Modelo',
+        'Serial CPU',
+        'Serial Monitor',
+        'Cargador',
+        'Responsable',
+        'Agrupación',
+        'Piso',
+        'Observación',
+        'CMDB',
+      ]);
+      for (const r of adminStore.edificioEquipos) {
+        ws.addRow([
+          r.tipo ?? '',
+          r.modelo ?? '',
+          r.serial_cpu ?? '',
+          r.serial_monitor ?? '',
+          r.serial_cargador ?? '',
+          r.responsable ?? '',
+          r.agrupacion ?? '',
+          r.piso ?? '',
+          r.observacion ?? '',
+          r.cmdb ?? '',
+        ]);
+      }
+      const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+      await triggerExcelDownload(buf, `Edificio_Administrativo_${stamp}.xlsx`);
+      store.pushToast(
+        'success',
+        `Excel de Edificio Administrativo (${adminStore.edificioEquipos.length}) exportado.`
+      );
+      return;
+    }
 
     if (activeTab === 'monitores') {
       const ws = wb.addWorksheet('Monitores en Averia');
@@ -417,6 +500,33 @@ export default function App() {
         related: [],
       };
     }
+    const adm = adminStore.items.find(
+      (a) =>
+        (a.serial_cpu ?? '').trim().toUpperCase() === normalized ||
+        (a.serial_monitor ?? '').trim().toUpperCase() === normalized ||
+        (a.serial_cargador ?? '').trim().toUpperCase() === normalized
+    );
+    if (adm) {
+      const isMun = adm.sede === 'municipios_atlantico';
+      return {
+        item: {
+          tab: isMun ? 'admin_municipios' : 'admin_edificio',
+          tabLabel: isMun ? 'Municipios Atlántico' : 'Edificio Administrativo',
+          etiquetaTipo: isMun ? 'Municipio' : 'Edificio',
+          id: adm.id,
+          serial: adm.serial_cpu ?? adm.serial_monitor ?? adm.serial_cargador ?? normalized,
+          modelo: adm.modelo,
+          responsable: adm.responsable,
+          piso: adm.piso,
+          agrupacion: adm.agrupacion,
+          serialMonitor: adm.serial_monitor,
+          serialCargador: adm.serial_cargador,
+          detalleEstado: adm.observacion,
+          cmdb: adm.cmdb,
+        },
+        related: [],
+      };
+    }
     return null;
   }
 
@@ -424,6 +534,11 @@ export default function App() {
     const existing = findExistingBySerial(serial);
     if (existing) {
       setScannedPrompt({ serial, existingMatch: existing });
+      return;
+    }
+    if (area === 'administrativo') {
+      setPendingPrefill({ tab: adminTab, serial });
+      store.pushToast('success', `Serial ${serial} escaneado. Completa los datos y guarda.`);
       return;
     }
     if (area === 'bodega' && isScanTargetTab(activeTab)) {
@@ -453,6 +568,12 @@ export default function App() {
     counts.telefonos +
     counts.soporte_externo;
 
+  const adminCounts = {
+    edificio: adminStore.edificioEquipos.length,
+    municipios: adminStore.municipiosEquipos.length,
+  };
+  const adminTotal = adminCounts.edificio + adminCounts.municipios;
+
   return (
     <>
       <AppShell
@@ -464,6 +585,12 @@ export default function App() {
           setArea('bodega');
           setActiveTab(tab);
         }}
+        adminTab={adminTab}
+        onSelectAdminTab={(tab) => {
+          setArea('administrativo');
+          setAdminTab(tab);
+        }}
+        adminCounts={adminCounts}
         counts={counts}
         userEmail={user.email ?? 'usuario'}
         realtimeConnected={store.realtimeConnected}
@@ -477,12 +604,28 @@ export default function App() {
       >
         {area === 'home' ? (
           <AreaSelectorView
+            adminTotal={adminTotal}
             bodegaTotal={bodegaTotal}
             onSelectAdministrativo={() => setArea('administrativo')}
             onSelectBodega={() => setArea('bodega')}
           />
         ) : area === 'administrativo' ? (
-          <EdificioAdminEmptyView onGoHome={() => setArea('home')} />
+          <AdminEquiposView
+            sede={adminTab === 'admin_municipios' ? 'municipios_atlantico' : 'edificio_administrativo'}
+            items={
+              adminTab === 'admin_municipios'
+                ? adminStore.municipiosEquipos
+                : adminStore.edificioEquipos
+            }
+            onCreate={adminStore.createAdminEquipo}
+            onUpdate={adminStore.updateAdminEquipo}
+            onDelete={(item) => setDeleteTarget({ kind: 'admin_equipo', item })}
+            externalCreateTrigger={adminCreateTrigger}
+            prefillSerial={pendingPrefill?.tab === adminTab ? pendingPrefill.serial : null}
+            onConsumedPrefill={() => setPendingPrefill(null)}
+            editItemId={pendingEdit?.tab === adminTab ? pendingEdit.id : null}
+            onConsumedEdit={() => setPendingEdit(null)}
+          />
         ) : store.loading && casosStore.loading && store.impresoras.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-sm text-slate-500">
             Cargando datos desde Supabase...
@@ -602,6 +745,7 @@ export default function App() {
       <CommandSearchDialog
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
+        adminEquipos={adminStore.items}
         soporteExterno={soporteExternoList}
         monitores={extraStore.monitores}
         pcsAveria={extraStore.pcsAveria}
@@ -609,6 +753,13 @@ export default function App() {
         cargadores={extraStore.cargadores}
         impresoras={store.impresoras}
         telefonos={store.telefonos}
+        onSelectAdminEquipo={(item) => {
+          const targetTab: AdminTab =
+            item.sede === 'municipios_atlantico' ? 'admin_municipios' : 'admin_edificio';
+          setArea('administrativo');
+          setAdminTab(targetTab);
+          setPendingEdit({ tab: targetTab, id: item.id });
+        }}
         onSelectSoporteExterno={() => {
           setArea('bodega');
           setActiveTab('soporte_externo');
@@ -654,7 +805,9 @@ export default function App() {
                     ? `¿Eliminar ${deleteTarget.item.tipo.toLowerCase()}?`
                     : deleteTarget?.kind === 'cargador'
                       ? '¿Eliminar cargador?'
-                      : '¿Eliminar modelo de teléfono?'
+                      : deleteTarget?.kind === 'admin_equipo'
+                        ? '¿Eliminar equipo administrativo?'
+                        : '¿Eliminar modelo de teléfono?'
         }
         description={
           deleteTarget?.kind === 'impresora'
@@ -669,9 +822,11 @@ export default function App() {
                     ? `Se eliminará ${deleteTarget.item.tipo} ${deleteTarget.item.serial}.`
                     : deleteTarget?.kind === 'cargador'
                       ? `Se eliminará el cargador ${deleteTarget.item.serial}.`
-                      : deleteTarget?.kind === 'telefono'
-                        ? `Se eliminará el modelo ${deleteTarget.item.modelo} (${deleteTarget.item.cantidad} uds).`
-                        : ''
+                      : deleteTarget?.kind === 'admin_equipo'
+                        ? `Se eliminará el registro ${deleteTarget.item.serial_cpu ?? deleteTarget.item.serial_monitor ?? deleteTarget.item.responsable ?? ''}.`
+                        : deleteTarget?.kind === 'telefono'
+                          ? `Se eliminará el modelo ${deleteTarget.item.modelo} (${deleteTarget.item.cantidad} uds).`
+                          : ''
         }
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
@@ -691,6 +846,9 @@ export default function App() {
           if (deleteTarget.kind === 'cargador') {
             await extraStore.deleteCargador(deleteTarget.item.id);
           }
+          if (deleteTarget.kind === 'admin_equipo') {
+            await adminStore.deleteAdminEquipo(deleteTarget.item.id);
+          }
         }}
       />
 
@@ -705,15 +863,28 @@ export default function App() {
       <ScannedActionModal
         serial={scannedPrompt?.serial ?? null}
         existingMatch={scannedPrompt?.existingMatch ?? null}
-        currentTab={activeTab}
+        currentTab={area === 'administrativo' ? adminTab : activeTab}
         onOpenExisting={(target) => {
           setScannedPrompt(null);
+          if (target.tab === 'admin_edificio' || target.tab === 'admin_municipios') {
+            setArea('administrativo');
+            setAdminTab(target.tab);
+            setPendingEdit({ tab: target.tab, id: target.id });
+            return;
+          }
           setArea('bodega');
           setActiveTab(target.tab);
           setPendingEdit({ tab: target.tab, id: target.id });
         }}
         onCreateInTab={(tab, serial) => {
           setScannedPrompt(null);
+          if (tab === 'admin_edificio' || tab === 'admin_municipios') {
+            setArea('administrativo');
+            setAdminTab(tab);
+            setPendingPrefill({ tab, serial });
+            store.pushToast('success', `Serial ${serial} escaneado. Completa los datos y guarda.`);
+            return;
+          }
           setArea('bodega');
           setActiveTab(tab);
           setPendingPrefill({ tab, serial });

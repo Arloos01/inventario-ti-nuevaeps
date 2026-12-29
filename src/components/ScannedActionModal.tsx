@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import {
   BatteryCharging,
+  Building2,
   Keyboard,
   Link2,
+  MapPin,
   Monitor,
   Mouse,
   Pencil,
@@ -12,17 +14,32 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import type { ActiveTab, EstadoCondicion, EstadoImpresora } from '../types/inventory';
+import type { ActiveTab, AdminTab, EstadoCondicion, EstadoImpresora } from '../types/inventory';
 import { EstadoCondicionBadge } from './EstadoCondicionControls';
 import { ResponsableCell } from './ResponsableField';
 import { ImpresoraBadge } from './StatusBadge';
 
-export type ScanTargetTab = 'monitores' | 'pc_averia' | 'perifericos' | 'cargadores' | 'impresoras';
+export type ScanTargetTab =
+  | 'monitores'
+  | 'pc_averia'
+  | 'perifericos'
+  | 'cargadores'
+  | 'impresoras'
+  | 'admin_edificio'
+  | 'admin_municipios';
 
 export interface ScannedItemDetail {
   tab: ScanTargetTab;
   tabLabel: string;
-  etiquetaTipo: 'PC' | 'Monitor' | 'Mouse' | 'Teclado' | 'Cargador' | 'Impresora';
+  etiquetaTipo:
+    | 'PC'
+    | 'Monitor'
+    | 'Mouse'
+    | 'Teclado'
+    | 'Cargador'
+    | 'Impresora'
+    | 'Edificio'
+    | 'Municipio';
   id: string;
   numero?: string | null;
   serial: string;
@@ -36,6 +53,10 @@ export interface ScannedItemDetail {
   ubicacionNota?: string | null;
   referencia?: string | null;
   estadoImpresora?: EstadoImpresora | null;
+  serialMonitor?: string | null;
+  serialCargador?: string | null;
+  agrupacion?: string | null;
+  cmdb?: string | null;
 }
 
 export interface ExistingScanMatch {
@@ -46,7 +67,7 @@ export interface ExistingScanMatch {
 interface ScannedActionModalProps {
   serial: string | null;
   existingMatch: ExistingScanMatch | null;
-  currentTab: ActiveTab;
+  currentTab: ActiveTab | AdminTab;
   onOpenExisting: (target: ScannedItemDetail) => void;
   onCreateInTab: (tab: ScanTargetTab, serial: string) => void;
   onScanAgain: () => void;
@@ -89,15 +110,29 @@ const TARGET_OPTIONS: Array<{
     icon: Printer,
     colorClass: 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100',
   },
+  {
+    tab: 'admin_edificio',
+    label: 'Edificio Administrativo',
+    icon: Building2,
+    colorClass: 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100',
+  },
+  {
+    tab: 'admin_municipios',
+    label: 'Municipios Atlántico',
+    icon: MapPin,
+    colorClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+  },
 ];
 
-export function isScanTargetTab(tab: ActiveTab): tab is ScanTargetTab {
+export function isScanTargetTab(tab: ActiveTab | AdminTab): tab is ScanTargetTab {
   return (
     tab === 'monitores' ||
     tab === 'pc_averia' ||
     tab === 'perifericos' ||
     tab === 'cargadores' ||
-    tab === 'impresoras'
+    tab === 'impresoras' ||
+    tab === 'admin_edificio' ||
+    tab === 'admin_municipios'
   );
 }
 
@@ -113,6 +148,8 @@ function TypeIcon({
   if (etiqueta === 'Teclado') return <Keyboard className={`${className} text-indigo-600`} />;
   if (etiqueta === 'Cargador') return <BatteryCharging className={`${className} text-amber-600`} />;
   if (etiqueta === 'Impresora') return <Printer className={`${className} text-indigo-600`} />;
+  if (etiqueta === 'Edificio') return <Building2 className={`${className} text-sky-600`} />;
+  if (etiqueta === 'Municipio') return <MapPin className={`${className} text-emerald-600`} />;
   return <Mouse className={`${className} text-violet-600`} />;
 }
 
@@ -122,6 +159,8 @@ function typeBadgeClass(etiqueta: ScannedItemDetail['etiquetaTipo']): string {
   if (etiqueta === 'Teclado') return 'bg-indigo-50 text-indigo-700 border-indigo-200';
   if (etiqueta === 'Cargador') return 'bg-amber-50 text-amber-800 border-amber-200';
   if (etiqueta === 'Impresora') return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+  if (etiqueta === 'Edificio') return 'bg-sky-50 text-sky-700 border-sky-200';
+  if (etiqueta === 'Municipio') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   return 'bg-violet-50 text-violet-700 border-violet-200';
 }
 
@@ -198,13 +237,60 @@ function ComponentInfoCard({
         {(detail.etiquetaTipo === 'PC' ||
           detail.etiquetaTipo === 'Mouse' ||
           detail.etiquetaTipo === 'Teclado' ||
-          detail.etiquetaTipo === 'Impresora') && (
+          detail.etiquetaTipo === 'Impresora' ||
+          detail.etiquetaTipo === 'Edificio' ||
+          detail.etiquetaTipo === 'Municipio') && (
           <div>
             <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Modelo
             </dt>
             <dd className="mt-0.5 font-medium text-slate-900">{detail.modelo ?? '—'}</dd>
           </div>
+        )}
+
+        {(detail.etiquetaTipo === 'Edificio' || detail.etiquetaTipo === 'Municipio') && (
+          <>
+            <div>
+              <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                {detail.etiquetaTipo === 'Municipio' ? 'Municipio' : 'Piso / Sede'}
+              </dt>
+              <dd className="mt-0.5 font-medium text-slate-900">
+                {detail.etiquetaTipo === 'Municipio'
+                  ? detail.agrupacion ?? '—'
+                  : [detail.piso ? `PISO ${detail.piso}` : null, detail.agrupacion]
+                      .filter(Boolean)
+                      .join(' · ') || '—'}
+              </dd>
+            </div>
+            {detail.serialMonitor && (
+              <div>
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  Serial Monitor
+                </dt>
+                <dd className="mt-0.5 font-mono font-semibold text-slate-900">
+                  {detail.serialMonitor}
+                </dd>
+              </div>
+            )}
+            {detail.serialCargador && (
+              <div>
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  Serial Cargador
+                </dt>
+                <dd className="mt-0.5 font-mono font-semibold text-slate-900">
+                  {detail.serialCargador}
+                </dd>
+              </div>
+            )}
+            {detail.cmdb && (
+              <div className="sm:col-span-2">
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  CMDB
+                </dt>
+                <dd className="mt-0.5 font-medium text-slate-800">{detail.cmdb}</dd>
+              </div>
+            )}
+          </>
         )}
 
         {detail.etiquetaTipo === 'PC' && (
@@ -326,7 +412,9 @@ export function ScannedActionModal({
               <>
                 <ComponentInfoCard detail={existingMatch.item} primary />
 
-                {existingMatch.item.tab !== 'impresoras' && (
+                {existingMatch.item.tab !== 'impresoras' &&
+                  existingMatch.item.tab !== 'admin_edificio' &&
+                  existingMatch.item.tab !== 'admin_municipios' && (
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wide">

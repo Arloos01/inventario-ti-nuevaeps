@@ -371,6 +371,36 @@ export interface ComponenteRef {
 
 export type AppArea = 'home' | 'administrativo' | 'bodega';
 
+export type AdminSede = 'edificio_administrativo' | 'municipios_atlantico';
+
+export type AdminTab = 'admin_edificio' | 'admin_municipios';
+
+export interface AdminEquipoItem {
+  id: string;
+  sede: AdminSede;
+  tipo: string | null;
+  modelo: string | null;
+  serial_cpu: string | null;
+  serial_monitor: string | null;
+  serial_cargador: string | null;
+  responsable: string | null;
+  agrupacion: string | null;
+  piso: string | null;
+  observacion: string | null;
+  cmdb: string | null;
+  otro_responsable: string | null;
+  orden: number;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+  updated_by_email: string | null;
+}
+
+export type AdminEquipoInput = Omit<
+  AdminEquipoItem,
+  'id' | 'orden' | 'created_at' | 'updated_at' | 'updated_by' | 'updated_by_email'
+>;
+
 export type ActiveTab =
   | 'todos'
   | 'edificio'

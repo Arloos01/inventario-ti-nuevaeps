@@ -33,8 +33,10 @@ import {
   isScanTargetTab,
   ScannedActionModal,
   type ExistingScanMatch,
+  type ScannedItemDetail,
   type ScanTargetTab,
 } from './components/ScannedActionModal';
+import type { TipoComponenteRelacion } from './types/inventory';
 
 export default function App() {
   const { session, user, loading: authLoading, error: authError, signIn, signOut } = useAuth();
@@ -288,58 +290,125 @@ export default function App() {
     }
   }
 
+  function buildScannedDetail(
+    tipo: TipoComponenteRelacion,
+    id: string
+  ): ScannedItemDetail | null {
+    if (tipo === 'pc') {
+      const pc = extraStore.pcsAveria.find((p) => p.id === id);
+      if (!pc) return null;
+      const hasLinkedCargador = extraStore
+        .getRelatedComponents('pc', pc.id)
+        .some((r) => r.tipo === 'cargador');
+      const val = (pc.serial_cargador ?? '').trim().toUpperCase();
+      const tieneCargador = hasLinkedCargador || (val !== '' && val !== 'NO TIENE');
+      return {
+        tab: 'pc_averia',
+        tabLabel: 'PC en Avería',
+        etiquetaTipo: 'PC',
+        id: pc.id,
+        numero: pc.identificacion,
+        serial: pc.serial_pc,
+        modelo: pc.marca_modelo,
+        tieneCargador,
+        responsable: pc.responsable,
+        estadoCondicion: normalizeEstadoCondicion(pc.estado),
+        detalleEstado: pc.detalle_estado,
+      };
+    }
+    if (tipo === 'monitor') {
+      const mon = extraStore.monitores.find((m) => m.id === id);
+      if (!mon) return null;
+      return {
+        tab: 'monitores',
+        tabLabel: 'Monitores en Avería',
+        etiquetaTipo: 'Monitor',
+        id: mon.id,
+        numero: mon.identificacion,
+        serial: mon.serial,
+        responsable: mon.responsable,
+        estadoCondicion: normalizeEstadoCondicion(mon.estado),
+        detalleEstado: mon.detalle_estado,
+      };
+    }
+    if (tipo === 'periferico') {
+      const per = extraStore.perifericos.find((p) => p.id === id);
+      if (!per) return null;
+      return {
+        tab: 'perifericos',
+        tabLabel: 'Mouse y Teclado',
+        etiquetaTipo: per.tipo === 'Teclado' ? 'Teclado' : 'Mouse',
+        id: per.id,
+        serial: per.serial,
+        modelo: per.modelo,
+        responsable: per.responsable,
+        estadoCondicion: normalizeEstadoCondicion(per.estado),
+        detalleEstado: per.detalle_estado,
+      };
+    }
+    const car = extraStore.cargadores.find((c) => c.id === id);
+    if (!car) return null;
+    return {
+      tab: 'cargadores',
+      tabLabel: 'Cargadores',
+      etiquetaTipo: 'Cargador',
+      id: car.id,
+      numero: car.identificacion,
+      serial: car.serial,
+      responsable: car.responsable,
+      estadoCondicion: normalizeEstadoCondicion(car.estado),
+      detalleEstado: car.detalle_estado,
+    };
+  }
+
+  function buildRelatedDetails(tipo: TipoComponenteRelacion, id: string): ScannedItemDetail[] {
+    return extraStore
+      .getRelatedComponents(tipo, id)
+      .map((ref) => buildScannedDetail(ref.tipo, ref.id))
+      .filter((d): d is ScannedItemDetail => d !== null);
+  }
+
   function findExistingBySerial(serial: string): ExistingScanMatch | null {
     const normalized = serial.trim().toUpperCase();
     if (!normalized) return null;
 
     const pc = extraStore.pcsAveria.find((p) => p.serial_pc.trim().toUpperCase() === normalized);
     if (pc) {
-      return {
-        tab: 'pc_averia',
-        tabLabel: 'PC en Avería',
-        id: pc.id,
-        serial: pc.serial_pc,
-        detalle: [pc.marca_modelo, pc.responsable].filter(Boolean).join(' · '),
-      };
+      const item = buildScannedDetail('pc', pc.id);
+      if (item) return { item, related: buildRelatedDetails('pc', pc.id) };
     }
     const mon = extraStore.monitores.find((m) => m.serial.trim().toUpperCase() === normalized);
     if (mon) {
-      return {
-        tab: 'monitores',
-        tabLabel: 'Monitores en Avería',
-        id: mon.id,
-        serial: mon.serial,
-        detalle: mon.responsable ?? '',
-      };
+      const item = buildScannedDetail('monitor', mon.id);
+      if (item) return { item, related: buildRelatedDetails('monitor', mon.id) };
     }
     const per = extraStore.perifericos.find((p) => p.serial.trim().toUpperCase() === normalized);
     if (per) {
-      return {
-        tab: 'perifericos',
-        tabLabel: 'Mouse y Teclado',
-        id: per.id,
-        serial: per.serial,
-        detalle: [per.tipo, per.modelo, per.responsable].filter(Boolean).join(' · '),
-      };
+      const item = buildScannedDetail('periferico', per.id);
+      if (item) return { item, related: buildRelatedDetails('periferico', per.id) };
     }
     const car = extraStore.cargadores.find((c) => c.serial.trim().toUpperCase() === normalized);
     if (car) {
-      return {
-        tab: 'cargadores',
-        tabLabel: 'Cargadores',
-        id: car.id,
-        serial: car.serial,
-        detalle: car.responsable ?? '',
-      };
+      const item = buildScannedDetail('cargador', car.id);
+      if (item) return { item, related: buildRelatedDetails('cargador', car.id) };
     }
     const imp = store.impresoras.find((i) => i.serial.trim().toUpperCase() === normalized);
     if (imp) {
       return {
-        tab: 'impresoras',
-        tabLabel: 'Impresoras',
-        id: imp.id,
-        serial: imp.serial,
-        detalle: [imp.marca_modelo, imp.ip].filter(Boolean).join(' · '),
+        item: {
+          tab: 'impresoras',
+          tabLabel: 'Impresoras',
+          etiquetaTipo: 'Impresora',
+          id: imp.id,
+          serial: imp.serial,
+          modelo: imp.marca_modelo,
+          ip: imp.ip,
+          piso: imp.piso,
+          ubicacionNota: imp.ubicacion_nota,
+          referencia: imp.codigo_referencia,
+          estadoImpresora: imp.estado,
+        },
+        related: [],
       };
     }
     return null;
@@ -576,7 +645,7 @@ export default function App() {
       <BarcodeScannerModal
         open={scannerOpen}
         title="Escanear equipo (QR / barras)"
-        subtitle="Al detectar el serial se abrirá el formulario para completar los datos"
+        subtitle="Muestra toda la info y relacionados si ya existe, o abre el formulario para agregarlo"
         onDetected={handleGlobalScanDetected}
         onClose={() => setScannerOpen(false)}
       />
@@ -585,16 +654,20 @@ export default function App() {
         serial={scannedPrompt?.serial ?? null}
         existingMatch={scannedPrompt?.existingMatch ?? null}
         currentTab={activeTab}
-        onOpenExisting={(match) => {
+        onOpenExisting={(target) => {
           setScannedPrompt(null);
-          setActiveTab(match.tab);
-          setPendingEdit({ tab: match.tab, id: match.id });
+          setActiveTab(target.tab);
+          setPendingEdit({ tab: target.tab, id: target.id });
         }}
         onCreateInTab={(tab, serial) => {
           setScannedPrompt(null);
           setActiveTab(tab);
           setPendingPrefill({ tab, serial });
           store.pushToast('success', `Serial ${serial} escaneado. Completa los datos y guarda.`);
+        }}
+        onScanAgain={() => {
+          setScannedPrompt(null);
+          setScannerOpen(true);
         }}
         onClose={() => setScannedPrompt(null)}
       />

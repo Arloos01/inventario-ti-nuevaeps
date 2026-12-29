@@ -369,6 +369,8 @@ export interface ComponenteRef {
   detalleEstado: string | null;
 }
 
+export type AppArea = 'home' | 'administrativo' | 'bodega';
+
 export type ActiveTab =
   | 'todos'
   | 'edificio'

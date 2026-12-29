@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import ExcelJS from 'exceljs';
 import type {
   ActiveTab,
+  AppArea,
   CargadorItem,
   CasoExterno,
   Impresora,
@@ -28,6 +29,8 @@ import { CargadoresView } from './components/CargadoresView';
 import { ImpresorasView } from './components/ImpresorasView';
 import { TelefonosView } from './components/TelefonosView';
 import { ToastContainer } from './components/ToastContainer';
+import { AreaSelectorView } from './components/AreaSelectorView';
+import { EdificioAdminEmptyView } from './components/EdificioAdminEmptyView';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import {
   isScanTargetTab,
@@ -44,6 +47,7 @@ export default function App() {
   const casosStore = useCasosStore(Boolean(session), store.pushToast);
   const extraStore = useMonitoresAveriaStore(Boolean(session), store.pushToast);
 
+  const [area, setArea] = useState<AppArea>('home');
   const [activeTab, setActiveTab] = useState<ActiveTab>('monitores');
   const [searchOpen, setSearchOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -420,7 +424,7 @@ export default function App() {
       setScannedPrompt({ serial, existingMatch: existing });
       return;
     }
-    if (isScanTargetTab(activeTab)) {
+    if (area === 'bodega' && isScanTargetTab(activeTab)) {
       setPendingPrefill({ tab: activeTab, serial });
       store.pushToast('success', `Serial ${serial} escaneado. Completa los datos y guarda.`);
       return;
@@ -438,11 +442,26 @@ export default function App() {
     telefonos: store.telefonos.reduce((sum, t) => sum + t.cantidad, 0),
   };
 
+  const bodegaTotal =
+    counts.monitores +
+    counts.pc_averia +
+    counts.perifericos +
+    counts.cargadores +
+    counts.impresoras +
+    counts.telefonos +
+    counts.soporte_externo;
+
   return (
     <>
       <AppShell
+        area={area}
+        onSelectArea={(nextArea) => setArea(nextArea)}
+        onGoHome={() => setArea('home')}
         activeTab={activeTab}
-        onSelectTab={(tab) => setActiveTab(tab)}
+        onSelectTab={(tab) => {
+          setArea('bodega');
+          setActiveTab(tab);
+        }}
         counts={counts}
         userEmail={user.email ?? 'usuario'}
         realtimeConnected={store.realtimeConnected}
@@ -452,7 +471,15 @@ export default function App() {
         onExportCurrent={handleExportCurrent}
         onSignOut={signOut}
       >
-        {store.loading && casosStore.loading && store.impresoras.length === 0 ? (
+        {area === 'home' ? (
+          <AreaSelectorView
+            bodegaTotal={bodegaTotal}
+            onSelectAdministrativo={() => setArea('administrativo')}
+            onSelectBodega={() => setArea('bodega')}
+          />
+        ) : area === 'administrativo' ? (
+          <EdificioAdminEmptyView onGoHome={() => setArea('home')} />
+        ) : store.loading && casosStore.loading && store.impresoras.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-sm text-slate-500">
             Cargando datos desde Supabase...
           </div>
@@ -578,13 +605,34 @@ export default function App() {
         cargadores={extraStore.cargadores}
         impresoras={store.impresoras}
         telefonos={store.telefonos}
-        onSelectSoporteExterno={() => setActiveTab('soporte_externo')}
-        onSelectMonitor={() => setActiveTab('monitores')}
-        onSelectPcAveria={() => setActiveTab('pc_averia')}
-        onSelectPeriferico={() => setActiveTab('perifericos')}
-        onSelectCargador={() => setActiveTab('cargadores')}
-        onSelectImpresora={() => setActiveTab('impresoras')}
-        onSelectTelefono={() => setActiveTab('telefonos')}
+        onSelectSoporteExterno={() => {
+          setArea('bodega');
+          setActiveTab('soporte_externo');
+        }}
+        onSelectMonitor={() => {
+          setArea('bodega');
+          setActiveTab('monitores');
+        }}
+        onSelectPcAveria={() => {
+          setArea('bodega');
+          setActiveTab('pc_averia');
+        }}
+        onSelectPeriferico={() => {
+          setArea('bodega');
+          setActiveTab('perifericos');
+        }}
+        onSelectCargador={() => {
+          setArea('bodega');
+          setActiveTab('cargadores');
+        }}
+        onSelectImpresora={() => {
+          setArea('bodega');
+          setActiveTab('impresoras');
+        }}
+        onSelectTelefono={() => {
+          setArea('bodega');
+          setActiveTab('telefonos');
+        }}
       />
 
       <ConfirmDeleteDialog
@@ -656,11 +704,13 @@ export default function App() {
         currentTab={activeTab}
         onOpenExisting={(target) => {
           setScannedPrompt(null);
+          setArea('bodega');
           setActiveTab(target.tab);
           setPendingEdit({ tab: target.tab, id: target.id });
         }}
         onCreateInTab={(tab, serial) => {
           setScannedPrompt(null);
+          setArea('bodega');
           setActiveTab(tab);
           setPendingPrefill({ tab, serial });
           store.pushToast('success', `Serial ${serial} escaneado. Completa los datos y guarda.`);

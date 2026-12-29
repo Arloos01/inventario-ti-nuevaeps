@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import {
+  ArrowLeft,
   BatteryCharging,
+  Building2,
   Download,
   Headphones,
   LogOut,
@@ -12,13 +14,17 @@ import {
   Printer,
   ScanBarcode,
   Search,
+  Warehouse,
   Wifi,
   WifiOff,
   Wrench,
 } from 'lucide-react';
-import type { ActiveTab } from '../types/inventory';
+import type { ActiveTab, AppArea } from '../types/inventory';
 
 interface AppShellProps {
+  area: AppArea;
+  onSelectArea: (area: AppArea) => void;
+  onGoHome: () => void;
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   counts: {
@@ -41,6 +47,9 @@ interface AppShellProps {
 }
 
 export function AppShell({
+  area,
+  onSelectArea,
+  onGoHome,
   activeTab,
   onSelectTab,
   counts,
@@ -53,7 +62,7 @@ export function AppShell({
   onSignOut,
   children,
 }: AppShellProps) {
-  const navItems: Array<{
+  const bodegaNavItems: Array<{
     id: ActiveTab;
     label: string;
     icon: typeof Headphones;
@@ -73,6 +82,15 @@ export function AppShell({
     },
   ];
 
+  const bodegaTotal =
+    counts.monitores +
+    counts.pc_averia +
+    counts.perifericos +
+    counts.cargadores +
+    counts.impresoras +
+    counts.telefonos +
+    counts.soporte_externo;
+
   const createLabelMap: Partial<Record<ActiveTab, string>> = {
     soporte_externo: 'Nuevo soporte ext.',
     monitores: 'Nuevo monitor',
@@ -85,24 +103,32 @@ export function AppShell({
   const createLabel = createLabelMap[activeTab] ?? 'Nuevo registro';
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-gradient-to-br from-slate-50 via-slate-50 to-sky-50/40">
       {/* Sidebar */}
-      <aside className="w-full lg:w-64 bg-slate-900 text-slate-100 shrink-0 flex flex-col">
-        <div className="px-5 py-5 border-b border-slate-800 flex items-center justify-between lg:block">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-sky-500 flex items-center justify-center shadow-md shadow-sky-500/20">
+      <aside className="w-full lg:w-64 bg-slate-950 text-slate-100 shrink-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800/80 shadow-xl shadow-slate-950/10">
+        <div className="px-4 py-4 border-b border-slate-800/80 flex items-center justify-between lg:block">
+          <button
+            type="button"
+            onClick={onGoHome}
+            title="Ir al inicio"
+            className="group flex items-center gap-3 w-full text-left rounded-2xl p-1.5 -m-1.5 hover:bg-slate-900/90 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500"
+          >
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-sky-600 flex items-center justify-center shadow-lg shadow-sky-500/25 group-hover:scale-105 transition-transform shrink-0">
               <MonitorCheck className="w-5 h-5 text-white" aria-hidden="true" />
             </div>
-            <div>
-              <div className="text-sm font-bold tracking-tight text-white">Inventario TI</div>
-              <div className="text-[11px] text-slate-400">NUEVA EPS · Atlántico</div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold tracking-tight text-white group-hover:text-sky-200 transition-colors truncate">
+                Inventario TI
+              </div>
+              <div className="text-[11px] text-slate-400 truncate">NUEVA EPS · Atlántico</div>
             </div>
-          </div>
-          <div className="lg:mt-3 inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+          </button>
+
+          <div className="lg:mt-3.5 inline-flex items-center gap-1.5 text-[11px] text-slate-400 pl-1">
             {realtimeConnected ? (
               <>
                 <Wifi className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                <span className="text-emerald-300">Sincronizado en vivo</span>
+                <span className="text-emerald-300 font-medium">Sincronizado en vivo</span>
               </>
             ) : (
               <>
@@ -115,39 +141,97 @@ export function AppShell({
 
         <nav
           aria-label="Secciones"
-          className="p-3 flex lg:flex-col gap-1 overflow-x-auto lg:flex-1"
+          className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:flex-1"
         >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
+          {area === 'home' ? (
+            <>
+              <div className="hidden lg:block px-3 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                Secciones
+              </div>
               <button
-                key={item.id}
                 type="button"
-                onClick={() => onSelectTab(item.id)}
-                className={`flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-sky-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
+                onClick={() => onSelectArea('administrativo')}
+                className="flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap text-slate-300 hover:bg-slate-800/90 hover:text-white transition-colors cursor-pointer"
               >
                 <span className="flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  {item.label}
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  {item.badge.toLocaleString('es-CO')}
+                  <Building2 className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
+                  Edificio Administrativo
                 </span>
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => onSelectArea('bodega')}
+                className="flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap text-slate-300 hover:bg-slate-800/90 hover:text-white transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Warehouse className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                  Bodega
+                </span>
+                <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-300">
+                  {bodegaTotal.toLocaleString('es-CO')}
+                </span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onGoHome}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap text-sky-300 bg-slate-900/90 hover:bg-slate-800 border border-slate-800 transition-colors cursor-pointer lg:mb-2 shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Volver al inicio
+              </button>
+
+              {area === 'bodega' ? (
+                <>
+                  <div className="hidden lg:flex items-center gap-1.5 px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <Warehouse className="w-3 h-3 text-amber-400" aria-hidden="true" />
+                    Bodega
+                  </div>
+                  {bodegaNavItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onSelectTab(item.id)}
+                        className={`flex items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-all cursor-pointer ${
+                          active
+                            ? 'bg-gradient-to-r from-sky-600 to-sky-500 text-white shadow-md shadow-sky-900/30'
+                            : 'text-slate-300 hover:bg-slate-800/90 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          {item.label}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            active ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {item.badge.toLocaleString('es-CO')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </>
+              ) : (
+                <div className="hidden lg:block px-3 py-2 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    <Building2 className="w-3 h-3 text-sky-400" aria-hidden="true" />
+                    Edificio Administrativo
+                  </div>
+                  <p className="text-xs text-slate-500 pt-1">Sección vacía por ahora</p>
+                </div>
+              )}
+            </>
+          )}
         </nav>
 
-        <div className="hidden lg:flex items-center justify-between gap-2 border-t border-slate-800 px-4 py-3.5">
+        <div className="hidden lg:flex items-center justify-between gap-2 border-t border-slate-800/80 px-4 py-3.5">
           <div className="min-w-0">
             <div className="text-xs font-medium text-slate-200 truncate" title={userEmail}>
               {userEmail}
@@ -167,21 +251,35 @@ export function AppShell({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-slate-200 px-4 sm:px-6 py-3">
+        <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={onOpenSearch}
-              className="flex items-center justify-between gap-3 w-full sm:w-96 rounded-xl border border-slate-300 bg-slate-50 hover:bg-white px-3.5 py-2 text-sm text-slate-500 transition-colors cursor-pointer"
-            >
-              <span className="flex items-center gap-2 truncate">
-                <Search className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                <span className="truncate">Buscar caso, cliente, impresora, IP, teléfono...</span>
-              </span>
-              <kbd className="hidden sm:inline-block rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[11px] font-mono text-slate-500">
-                Ctrl+K
-              </kbd>
-            </button>
+            <div className="flex items-center gap-2.5 flex-1 min-w-[220px]">
+              {area !== 'home' && (
+                <button
+                  type="button"
+                  onClick={onGoHome}
+                  title="Volver al inicio"
+                  aria-label="Volver al inicio"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onOpenSearch}
+                className="flex items-center justify-between gap-3 w-full sm:max-w-md rounded-xl border border-slate-300/90 bg-slate-50/80 hover:bg-white px-3.5 py-2 text-sm text-slate-500 transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <Search className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Buscar serial, equipo, caso, IP...</span>
+                </span>
+                <kbd className="hidden sm:inline-block rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[11px] font-mono text-slate-500">
+                  Ctrl+K
+                </kbd>
+              </button>
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -193,22 +291,28 @@ export function AppShell({
                 <ScanBarcode className="w-4 h-4" aria-hidden="true" />
                 Escanear
               </button>
-              <button
-                type="button"
-                onClick={onExportCurrent}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                Exportar Excel
-              </button>
-              <button
-                type="button"
-                onClick={onCreateNew}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                {createLabel}
-              </button>
+
+              {area === 'bodega' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={onExportCurrent}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    Exportar Excel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onCreateNew}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    {createLabel}
+                  </button>
+                </>
+              )}
+
               <button
                 type="button"
                 onClick={onSignOut}

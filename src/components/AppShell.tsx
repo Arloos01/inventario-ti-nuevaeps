@@ -148,19 +148,20 @@ export function AppShell({
         type="button"
         onClick={() => onSelectTab(item.id)}
         title={`${item.label} (${item.badge})`}
+        aria-label={`${item.label} (${item.badge})`}
         className={`group relative flex items-center rounded-xl transition-all duration-150 cursor-pointer whitespace-nowrap ${
           dockCollapsed
-            ? 'lg:justify-center lg:px-0 lg:py-2.5 px-3 py-2 gap-2'
+            ? 'lg:w-11 lg:h-11 lg:mx-auto lg:p-0 lg:justify-center px-3 py-2 gap-2'
             : 'justify-between gap-2.5 px-3 py-2.5'
         } text-[13px] font-medium ${
           active
-            ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/25'
+            ? 'bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/25'
             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
         }`}
       >
         <span className="flex items-center gap-2.5 min-w-0">
           <Icon
-            className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-105 ${
+            className={`${dockCollapsed ? 'lg:w-[19px] lg:h-[19px]' : ''} w-4 h-4 shrink-0 transition-transform group-hover:scale-105 ${
               active ? 'text-white' : 'text-slate-500 group-hover:text-sky-600'
             }`}
             aria-hidden="true"
@@ -177,19 +178,6 @@ export function AppShell({
         >
           {item.badge.toLocaleString('es-CO')}
         </span>
-
-        {dockCollapsed && item.badge > 0 && (
-          <span
-            aria-hidden="true"
-            className={`hidden lg:flex absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 items-center justify-center rounded-full text-[9px] font-bold tabular-nums border ${
-              active
-                ? 'bg-white text-sky-700 border-sky-200 shadow-xs'
-                : 'bg-slate-100 text-slate-700 border-slate-200'
-            }`}
-          >
-            {item.badge > 99 ? '99+' : item.badge}
-          </span>
-        )}
       </button>
     );
   }
@@ -200,7 +188,7 @@ export function AppShell({
       {showSidebar && (
         <aside
           className={`surface-card w-full ${
-            dockCollapsed ? 'lg:w-[76px]' : 'lg:w-[264px]'
+            dockCollapsed ? 'lg:w-[72px]' : 'lg:w-[264px]'
           } shrink-0 flex flex-col bg-white/95 backdrop-blur-xl border-b lg:border border-slate-200/90 lg:rounded-2xl lg:m-3.5 lg:mr-0 lg:sticky lg:top-3.5 lg:h-[calc(100vh-1.75rem)] transition-[width] duration-200 ease-out overflow-hidden z-30`}
         >
           {/* Dock Header: Logo (returns home) + Collapse Toggle */}
@@ -274,11 +262,15 @@ export function AppShell({
                 >
                   Equipos
                 </div>
-                <div className="flex lg:flex-col gap-1 shrink-0">
+                <div className={`flex lg:flex-col shrink-0 ${dockCollapsed ? 'lg:gap-2 gap-1' : 'gap-1'}`}>
                   {equiposNavItems.map(renderDockNavItem)}
                 </div>
 
-                <div className="hidden lg:block my-1.5 border-t border-slate-200/80" />
+                <div
+                  className={`hidden lg:block my-2 border-t border-slate-200/80 ${
+                    dockCollapsed ? 'mx-2' : ''
+                  }`}
+                />
 
                 {/* Group 2: Otros */}
                 <div
@@ -288,7 +280,7 @@ export function AppShell({
                 >
                   Otros
                 </div>
-                <div className="flex lg:flex-col gap-1 shrink-0">
+                <div className={`flex lg:flex-col shrink-0 ${dockCollapsed ? 'lg:gap-2 gap-1' : 'gap-1'}`}>
                   {otrosNavItems.map(renderDockNavItem)}
                 </div>
               </>
@@ -312,7 +304,7 @@ export function AppShell({
               onClick={onGoHome}
               title="Volver al inicio"
               className={`flex items-center rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 transition-colors cursor-pointer ${
-                dockCollapsed ? 'justify-center p-2.5' : 'gap-2 px-3 py-2'
+                dockCollapsed ? 'w-11 h-11 mx-auto justify-center p-0' : 'gap-2 px-3 py-2'
               }`}
             >
               <ArrowLeft className="w-3.5 h-3.5 text-sky-600 shrink-0" aria-hidden="true" />

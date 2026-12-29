@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import ExcelJS from 'exceljs';
 import type {
   ActiveTab,
+  AdminCargadorItem,
   AdminEquipoItem,
   AdminMonitorItem,
   AdminTab,
@@ -37,6 +38,7 @@ import { ToastContainer } from './components/ToastContainer';
 import { AreaSelectorView } from './components/AreaSelectorView';
 import { AdminEquiposView } from './components/AdminEquiposView';
 import { AdminMonitoresView } from './components/AdminMonitoresView';
+import { AdminCargadoresView } from './components/AdminCargadoresView';
 import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import {
   isScanTargetTab,
@@ -83,6 +85,7 @@ export default function App() {
     | { kind: 'cargador'; item: CargadorItem }
     | { kind: 'admin_equipo'; item: AdminEquipoItem }
     | { kind: 'admin_monitor'; item: AdminMonitorItem }
+    | { kind: 'admin_cargador'; item: AdminCargadorItem }
     | null
   >(null);
 
@@ -95,6 +98,7 @@ export default function App() {
   const [carCreateTrigger, setCarCreateTrigger] = useState(0);
   const [adminCreateTrigger, setAdminCreateTrigger] = useState(0);
   const [adminMonCreateTrigger, setAdminMonCreateTrigger] = useState(0);
+  const [adminCarCreateTrigger, setAdminCarCreateTrigger] = useState(0);
 
   // Global Ctrl+K shortcut
   useEffect(() => {
@@ -128,6 +132,8 @@ export default function App() {
     if (area === 'administrativo') {
       if (adminTab === 'admin_monitores') {
         setAdminMonCreateTrigger((n) => n + 1);
+      } else if (adminTab === 'admin_cargadores') {
+        setAdminCarCreateTrigger((n) => n + 1);
       } else {
         setAdminCreateTrigger((n) => n + 1);
       }
@@ -223,6 +229,29 @@ export default function App() {
         return;
       }
 
+      if (adminTab === 'admin_cargadores') {
+        const ws = wb.addWorksheet('Cargadores Administrativo');
+        ws.addRow(['Serial', 'Responsable', 'Piso', 'Observación', 'CMDB', 'PC Relacionado']);
+        for (const c of adminStore.cargadores) {
+          const pc = c.pc_id ? adminStore.edificioEquipos.find((p) => p.id === c.pc_id) : null;
+          ws.addRow([
+            c.serial,
+            c.responsable ?? '',
+            c.piso ?? '',
+            c.observacion ?? '',
+            c.cmdb ?? '',
+            pc?.serial_cpu ?? '',
+          ]);
+        }
+        const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+        await triggerExcelDownload(buf, `Cargadores_Administrativo_${stamp}.xlsx`);
+        store.pushToast(
+          'success',
+          `Excel de Cargadores Administrativo (${adminStore.cargadores.length}) exportado.`
+        );
+        return;
+      }
+
       const ws = wb.addWorksheet('PC Edificio Administrativo');
       ws.addRow([
         'Tipo',
@@ -235,11 +264,15 @@ export default function App() {
         'CMDB',
       ]);
       for (const r of adminStore.edificioEquipos) {
+        const hasCar =
+          adminStore.cargadores.some((c) => c.pc_id === r.id) ||
+          ((r.serial_cargador ?? '').trim().toUpperCase() !== '' &&
+            (r.serial_cargador ?? '').trim().toUpperCase() !== 'NO TIENE');
         ws.addRow([
           r.tipo ?? '',
           r.modelo ?? '',
           r.serial_cpu ?? '',
-          r.serial_cargador ?? '',
+          hasCar ? 'SÍ TIENE' : 'NO TIENE',
           r.responsable ?? '',
           r.piso ?? '',
           r.observacion ?? '',
@@ -565,6 +598,43 @@ export default function App() {
           : [],
       };
     }
+    const admCar = adminStore.cargadores.find((c) => c.serial.trim().toUpperCase() === normalized);
+    if (admCar) {
+      const linkedPc = admCar.pc_id
+        ? adminStore.edificioEquipos.find((p) => p.id === admCar.pc_id)
+        : null;
+      return {
+        item: {
+          tab: 'admin_cargadores',
+          tabLabel: 'Cargadores (Administrativo)',
+          etiquetaTipo: 'Cargador',
+          id: admCar.id,
+          serial: admCar.serial,
+          responsable: admCar.responsable,
+          piso: admCar.piso,
+          agrupacion: 'BARRANQUILLA REGIONAL',
+          detalleEstado: admCar.observacion,
+          cmdb: admCar.cmdb,
+        },
+        related: linkedPc
+          ? [
+              {
+                tab: 'admin_edificio',
+                tabLabel: 'PC (Administrativo)',
+                etiquetaTipo: 'Edificio',
+                id: linkedPc.id,
+                serial: linkedPc.serial_cpu ?? 'SIN SERIAL',
+                modelo: linkedPc.modelo,
+                responsable: linkedPc.responsable,
+                piso: linkedPc.piso,
+                agrupacion: linkedPc.agrupacion,
+                detalleEstado: linkedPc.observacion,
+                cmdb: linkedPc.cmdb,
+              },
+            ]
+          : [],
+      };
+    }
     const adm = adminStore.items.find(
       (a) =>
         (a.serial_cpu ?? '').trim().toUpperCase() === normalized ||
@@ -576,6 +646,9 @@ export default function App() {
       const linkedMons = isMun
         ? []
         : adminStore.monitores.filter((m) => m.pc_id === adm.id);
+      const linkedCars = isMun
+        ? []
+        : adminStore.cargadores.filter((c) => c.pc_id === adm.id);
       return {
         item: {
           tab: isMun ? 'admin_municipios' : 'admin_edificio',
@@ -588,21 +661,33 @@ export default function App() {
           piso: adm.piso,
           agrupacion: adm.agrupacion,
           serialMonitor: isMun ? adm.serial_monitor : null,
-          serialCargador: adm.serial_cargador,
           detalleEstado: adm.observacion,
           cmdb: adm.cmdb,
         },
-        related: linkedMons.map((m) => ({
-          tab: 'admin_monitores' as const,
-          tabLabel: 'Monitores (Administrativo)',
-          etiquetaTipo: 'Monitor' as const,
-          id: m.id,
-          serial: m.serial,
-          responsable: m.responsable,
-          piso: m.piso,
-          detalleEstado: m.observacion,
-          cmdb: m.cmdb,
-        })),
+        related: [
+          ...linkedMons.map((m) => ({
+            tab: 'admin_monitores' as const,
+            tabLabel: 'Monitores (Administrativo)',
+            etiquetaTipo: 'Monitor' as const,
+            id: m.id,
+            serial: m.serial,
+            responsable: m.responsable,
+            piso: m.piso,
+            detalleEstado: m.observacion,
+            cmdb: m.cmdb,
+          })),
+          ...linkedCars.map((c) => ({
+            tab: 'admin_cargadores' as const,
+            tabLabel: 'Cargadores (Administrativo)',
+            etiquetaTipo: 'Cargador' as const,
+            id: c.id,
+            serial: c.serial,
+            responsable: c.responsable,
+            piso: c.piso,
+            detalleEstado: c.observacion,
+            cmdb: c.cmdb,
+          })),
+        ],
       };
     }
     return null;
@@ -649,9 +734,14 @@ export default function App() {
   const adminCounts = {
     edificio: adminStore.edificioEquipos.length,
     monitores: adminStore.monitores.length,
+    cargadores: adminStore.cargadores.length,
     municipios: adminStore.municipiosEquipos.length,
   };
-  const adminTotal = adminCounts.edificio + adminCounts.monitores + adminCounts.municipios;
+  const adminTotal =
+    adminCounts.edificio +
+    adminCounts.monitores +
+    adminCounts.cargadores +
+    adminCounts.municipios;
 
   return (
     <>
@@ -703,6 +793,20 @@ export default function App() {
               editItemId={pendingEdit?.tab === 'admin_monitores' ? pendingEdit.id : null}
               onConsumedEdit={() => setPendingEdit(null)}
             />
+          ) : adminTab === 'admin_cargadores' ? (
+            <AdminCargadoresView
+              items={adminStore.cargadores}
+              pcs={adminStore.edificioEquipos}
+              onCreate={adminStore.createAdminCargador}
+              onUpdate={adminStore.updateAdminCargador}
+              onDelete={(item) => setDeleteTarget({ kind: 'admin_cargador', item })}
+              onLinkToPc={adminStore.linkAdminCargadorToPc}
+              externalCreateTrigger={adminCarCreateTrigger}
+              prefillSerial={pendingPrefill?.tab === 'admin_cargadores' ? pendingPrefill.serial : null}
+              onConsumedPrefill={() => setPendingPrefill(null)}
+              editItemId={pendingEdit?.tab === 'admin_cargadores' ? pendingEdit.id : null}
+              onConsumedEdit={() => setPendingEdit(null)}
+            />
           ) : (
             <AdminEquiposView
               sede={adminTab === 'admin_municipios' ? 'municipios_atlantico' : 'edificio_administrativo'}
@@ -712,7 +816,9 @@ export default function App() {
                   : adminStore.edificioEquipos
               }
               monitores={adminStore.monitores}
+              cargadores={adminStore.cargadores}
               onLinkMonitor={adminStore.linkAdminMonitorToPc}
+              onLinkCargador={adminStore.linkAdminCargadorToPc}
               onCreate={adminStore.createAdminEquipo}
               onUpdate={adminStore.updateAdminEquipo}
               onDelete={(item) => setDeleteTarget({ kind: 'admin_equipo', item })}
@@ -844,6 +950,7 @@ export default function App() {
         onClose={() => setSearchOpen(false)}
         adminEquipos={adminStore.items}
         adminMonitores={adminStore.monitores}
+        adminCargadores={adminStore.cargadores}
         soporteExterno={soporteExternoList}
         monitores={extraStore.monitores}
         pcsAveria={extraStore.pcsAveria}
@@ -862,6 +969,11 @@ export default function App() {
           setArea('administrativo');
           setAdminTab('admin_monitores');
           setPendingEdit({ tab: 'admin_monitores', id: item.id });
+        }}
+        onSelectAdminCargador={(item) => {
+          setArea('administrativo');
+          setAdminTab('admin_cargadores');
+          setPendingEdit({ tab: 'admin_cargadores', id: item.id });
         }}
         onSelectSoporteExterno={() => {
           setArea('bodega');
@@ -912,7 +1024,9 @@ export default function App() {
                         ? '¿Eliminar equipo administrativo?'
                         : deleteTarget?.kind === 'admin_monitor'
                           ? '¿Eliminar monitor administrativo?'
-                          : '¿Eliminar modelo de teléfono?'
+                          : deleteTarget?.kind === 'admin_cargador'
+                            ? '¿Eliminar cargador administrativo?'
+                            : '¿Eliminar modelo de teléfono?'
         }
         description={
           deleteTarget?.kind === 'impresora'
@@ -931,9 +1045,11 @@ export default function App() {
                         ? `Se eliminará el registro ${deleteTarget.item.serial_cpu ?? deleteTarget.item.serial_monitor ?? deleteTarget.item.responsable ?? ''}.`
                         : deleteTarget?.kind === 'admin_monitor'
                           ? `Se eliminará el monitor ${deleteTarget.item.serial}.`
-                          : deleteTarget?.kind === 'telefono'
-                            ? `Se eliminará el modelo ${deleteTarget.item.modelo} (${deleteTarget.item.cantidad} uds).`
-                            : ''
+                          : deleteTarget?.kind === 'admin_cargador'
+                            ? `Se eliminará el cargador ${deleteTarget.item.serial}.`
+                            : deleteTarget?.kind === 'telefono'
+                              ? `Se eliminará el modelo ${deleteTarget.item.modelo} (${deleteTarget.item.cantidad} uds).`
+                              : ''
         }
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
@@ -959,6 +1075,9 @@ export default function App() {
           if (deleteTarget.kind === 'admin_monitor') {
             await adminStore.deleteAdminMonitor(deleteTarget.item.id);
           }
+          if (deleteTarget.kind === 'admin_cargador') {
+            await adminStore.deleteAdminCargador(deleteTarget.item.id);
+          }
         }}
       />
 
@@ -979,6 +1098,7 @@ export default function App() {
           if (
             target.tab === 'admin_edificio' ||
             target.tab === 'admin_monitores' ||
+            target.tab === 'admin_cargadores' ||
             target.tab === 'admin_municipios'
           ) {
             setArea('administrativo');
@@ -995,6 +1115,7 @@ export default function App() {
           if (
             tab === 'admin_edificio' ||
             tab === 'admin_monitores' ||
+            tab === 'admin_cargadores' ||
             tab === 'admin_municipios'
           ) {
             setArea('administrativo');

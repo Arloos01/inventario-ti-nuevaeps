@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AdminCargadorItem,
   AdminEquipoItem,
   AdminMonitorItem,
   CargadorItem,
@@ -31,6 +32,7 @@ interface CommandSearchDialogProps {
   onClose: () => void;
   adminEquipos: AdminEquipoItem[];
   adminMonitores: AdminMonitorItem[];
+  adminCargadores: AdminCargadorItem[];
   soporteExterno: CasoExterno[];
   monitores: MonitorItem[];
   pcsAveria: PcAveriaItem[];
@@ -40,6 +42,7 @@ interface CommandSearchDialogProps {
   telefonos: TelefonoFijo[];
   onSelectAdminEquipo: (item: AdminEquipoItem) => void;
   onSelectAdminMonitor: (item: AdminMonitorItem) => void;
+  onSelectAdminCargador: (item: AdminCargadorItem) => void;
   onSelectSoporteExterno: () => void;
   onSelectMonitor: () => void;
   onSelectPcAveria: () => void;
@@ -61,6 +64,7 @@ export function CommandSearchDialog({
   onClose,
   adminEquipos,
   adminMonitores,
+  adminCargadores,
   soporteExterno,
   monitores,
   pcsAveria,
@@ -70,6 +74,7 @@ export function CommandSearchDialog({
   telefonos,
   onSelectAdminEquipo,
   onSelectAdminMonitor,
+  onSelectAdminCargador,
   onSelectSoporteExterno,
   onSelectMonitor,
   onSelectPcAveria,
@@ -100,6 +105,7 @@ export function CommandSearchDialog({
       return {
         adminEquipos: adminEquipos.slice(0, 5),
         adminMonitores: adminMonitores.slice(0, 4),
+        adminCargadores: adminCargadores.slice(0, 4),
         soporteExterno: soporteExterno.slice(0, 5),
         monitores: monitores.slice(0, 4),
         pcsAveria: pcsAveria.slice(0, 4),
@@ -137,6 +143,15 @@ export function CommandSearchDialog({
       .filter((m) => {
         const hay = normalizeStr(
           [m.serial, m.responsable, m.piso, m.observacion, m.cmdb].filter(Boolean).join(' ')
+        );
+        return tokens.every((tk) => hay.includes(tk));
+      })
+      .slice(0, 8);
+
+    const adminCarMatches = adminCargadores
+      .filter((c) => {
+        const hay = normalizeStr(
+          [c.serial, c.responsable, c.piso, c.observacion, c.cmdb].filter(Boolean).join(' ')
         );
         return tokens.every((tk) => hay.includes(tk));
       })
@@ -245,6 +260,7 @@ export function CommandSearchDialog({
     return {
       adminEquipos: adminMatches,
       adminMonitores: adminMonMatches,
+      adminCargadores: adminCarMatches,
       soporteExterno: extMatches,
       monitores: monMatches,
       pcsAveria: pcMatches,
@@ -257,6 +273,7 @@ export function CommandSearchDialog({
     query,
     adminEquipos,
     adminMonitores,
+    adminCargadores,
     soporteExterno,
     monitores,
     pcsAveria,
@@ -269,6 +286,7 @@ export function CommandSearchDialog({
   const totalMatches =
     matches.adminEquipos.length +
     matches.adminMonitores.length +
+    matches.adminCargadores.length +
     matches.soporteExterno.length +
     matches.monitores.length +
     matches.pcsAveria.length +
@@ -401,6 +419,42 @@ export function CommandSearchDialog({
                 </div>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 shrink-0">
                   Monitor
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {matches.adminCargadores.length > 0 && (
+          <div className="p-2">
+            <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Cargadores · Administrativo ({matches.adminCargadores.length})
+            </div>
+            {matches.adminCargadores.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSelectAdminCargador(c);
+                }}
+                className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-sky-50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <BatteryCharging className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-semibold text-slate-900 truncate">
+                      {c.serial}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate">
+                      {[c.responsable, c.piso ? `Piso ${c.piso}` : null, c.observacion]
+                        .filter(Boolean)
+                        .join(' · ') || '—'}
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 shrink-0">
+                  Cargador
                 </span>
               </button>
             ))}

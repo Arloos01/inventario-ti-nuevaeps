@@ -373,7 +373,7 @@ export type AppArea = 'home' | 'administrativo' | 'bodega';
 
 export type AdminSede = 'edificio_administrativo' | 'municipios_atlantico';
 
-export type AdminTab = 'admin_edificio' | 'admin_monitores' | 'admin_municipios';
+export type AdminTab = 'admin_edificio' | 'admin_monitores' | 'admin_cargadores' | 'admin_municipios';
 
 export interface AdminMonitorItem {
   id: string;
@@ -394,6 +394,9 @@ export type AdminMonitorInput = Omit<
   AdminMonitorItem,
   'id' | 'orden' | 'created_at' | 'updated_at' | 'updated_by' | 'updated_by_email'
 >;
+
+export type AdminCargadorItem = AdminMonitorItem;
+export type AdminCargadorInput = AdminMonitorInput;
 
 export interface AdminEquipoItem {
   id: string;

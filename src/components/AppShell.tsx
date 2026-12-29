@@ -37,6 +37,7 @@ interface AppShellProps {
   adminCounts: {
     edificio: number;
     monitores: number;
+    cargadores: number;
     municipios: number;
   };
   counts: {
@@ -148,7 +149,9 @@ export function AppShell({
         ? 'Nuevo registro'
         : adminTab === 'admin_monitores'
           ? 'Nuevo monitor'
-          : 'Nuevo PC'
+          : adminTab === 'admin_cargadores'
+            ? 'Nuevo cargador'
+            : 'Nuevo PC'
       : createLabelMap[activeTab] ?? 'Nuevo registro';
 
   const activeNavLabel =
@@ -157,7 +160,9 @@ export function AppShell({
         ? 'Municipios Atlántico'
         : adminTab === 'admin_monitores'
           ? 'Monitores'
-          : 'PC'
+          : adminTab === 'admin_cargadores'
+            ? 'Cargadores'
+            : 'PC'
       : allBodegaNav.find((item) => item.id === activeTab)?.label ?? 'Bodega';
 
   const adminEquiposNav: Array<{
@@ -177,6 +182,12 @@ export function AppShell({
       label: 'Monitores',
       icon: Monitor,
       badge: adminCounts.monitores,
+    },
+    {
+      id: 'admin_cargadores',
+      label: 'Cargadores',
+      icon: BatteryCharging,
+      badge: adminCounts.cargadores,
     },
   ];
 

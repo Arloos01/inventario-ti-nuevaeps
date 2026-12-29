@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  AdminCargadorInput,
+  AdminCargadorItem,
   AdminEquipoInput,
   AdminEquipoItem,
   AdminMonitorInput,
@@ -14,13 +16,14 @@ export function useAdminEquiposStore(
 ) {
   const [items, setItems] = useState<AdminEquipoItem[]>([]);
   const [monitores, setMonitores] = useState<AdminMonitorItem[]>([]);
+  const [cargadores, setCargadores] = useState<AdminCargadorItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
     try {
-      const [eqRes, monRes] = await Promise.all([
+      const [eqRes, monRes, carRes] = await Promise.all([
         supabase
           .from('admin_equipos')
           .select('*')
@@ -31,11 +34,18 @@ export function useAdminEquiposStore(
           .select('*')
           .order('orden', { ascending: true })
           .order('created_at', { ascending: true }),
+        supabase
+          .from('admin_cargadores')
+          .select('*')
+          .order('orden', { ascending: true })
+          .order('created_at', { ascending: true }),
       ]);
       if (eqRes.error) throw eqRes.error;
       if (monRes.error) throw monRes.error;
+      if (carRes.error) throw carRes.error;
       setItems((eqRes.data ?? []) as AdminEquipoItem[]);
       setMonitores((monRes.data ?? []) as AdminMonitorItem[]);
+      setCargadores((carRes.data ?? []) as AdminCargadorItem[]);
     } catch (err) {
       pushToast('error', `Error cargando administrativo: ${(err as Error).message}`);
     } finally {
@@ -47,13 +57,14 @@ export function useAdminEquiposStore(
     if (!enabled) {
       setItems([]);
       setMonitores([]);
+      setCargadores([]);
       return;
     }
 
     void refresh();
 
     const channel = supabase
-      .channel('admin-equipos-monitores-live')
+      .channel('admin-equipos-monitores-cargadores-live')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'admin_equipos' },
@@ -83,6 +94,22 @@ export function useAdminEquiposStore(
           } else if (payload.eventType === 'DELETE') {
             const oldId = (payload.old as { id: string }).id;
             setMonitores((prev) => prev.filter((m) => m.id !== oldId));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'admin_cargadores' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new as AdminCargadorItem;
+            setCargadores((prev) => (prev.some((c) => c.id === row.id) ? prev : [...prev, row]));
+          } else if (payload.eventType === 'UPDATE') {
+            const row = payload.new as AdminCargadorItem;
+            setCargadores((prev) => prev.map((c) => (c.id === row.id ? row : c)));
+          } else if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id: string }).id;
+            setCargadores((prev) => prev.filter((c) => c.id !== oldId));
           }
         }
       )
@@ -158,6 +185,7 @@ export function useAdminEquiposStore(
       }
       setItems((prev) => prev.filter((i) => i.id !== id));
       setMonitores((prev) => prev.map((m) => (m.pc_id === id ? { ...m, pc_id: null } : m)));
+      setCargadores((prev) => prev.map((c) => (c.pc_id === id ? { ...c, pc_id: null } : c)));
       pushToast('info', 'Registro eliminado.');
       return true;
     },
@@ -248,11 +276,120 @@ export function useAdminEquiposStore(
     [pushToast]
   );
 
+  const createAdminCargador = useCallback(
+    async (input: AdminCargadorInput) => {
+      const nextOrden = cargadores.reduce((max, r) => (r.orden > max ? r.orden : max), 0) + 1;
+      const { data, error } = await supabase
+        .from('admin_cargadores')
+        .insert({ ...input, orden: nextOrden })
+        .select('*')
+        .single();
+      if (error) {
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${input.serial} ya existe en Cargadores (Administrativo).`
+            : `No se pudo agregar cargador: ${error.message}`
+        );
+        return null;
+      }
+      const created = data as AdminCargadorItem;
+      setCargadores((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
+      if (created.pc_id) {
+        const { data: updPc } = await supabase
+          .from('admin_equipos')
+          .update({ serial_cargador: 'SI TIENE' })
+          .eq('id', created.pc_id)
+          .select('*')
+          .single();
+        if (updPc) {
+          setItems((prev) =>
+            prev.map((p) => (p.id === created.pc_id ? (updPc as AdminEquipoItem) : p))
+          );
+        }
+      }
+      pushToast('success', `Cargador ${created.serial} agregado.`);
+      return created;
+    },
+    [cargadores, pushToast]
+  );
+
+  const updateAdminCargador = useCallback(
+    async (id: string, patch: Partial<AdminCargadorInput>, msg?: string) => {
+      const { data, error } = await supabase
+        .from('admin_cargadores')
+        .update(patch)
+        .eq('id', id)
+        .select('*')
+        .single();
+      if (error) {
+        pushToast(
+          'error',
+          isUniqueViolationError(error)
+            ? `El serial ${patch.serial ?? ''} ya existe en Cargadores (Administrativo).`
+            : `No se pudo actualizar cargador: ${error.message}`
+        );
+        return null;
+      }
+      const updated = data as AdminCargadorItem;
+      setCargadores((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      pushToast('success', msg ?? `Cargador ${updated.serial} actualizado.`);
+      return updated;
+    },
+    [pushToast]
+  );
+
+  const deleteAdminCargador = useCallback(
+    async (id: string) => {
+      const { error } = await supabase.from('admin_cargadores').delete().eq('id', id);
+      if (error) {
+        pushToast('error', `No se pudo eliminar cargador: ${error.message}`);
+        return false;
+      }
+      setCargadores((prev) => prev.filter((c) => c.id !== id));
+      pushToast('info', 'Cargador eliminado.');
+      return true;
+    },
+    [pushToast]
+  );
+
+  const linkAdminCargadorToPc = useCallback(
+    async (cargadorId: string, pcId: string | null) => {
+      const { data, error } = await supabase
+        .from('admin_cargadores')
+        .update({ pc_id: pcId })
+        .eq('id', cargadorId)
+        .select('*')
+        .single();
+      if (error) {
+        pushToast('error', `No se pudo actualizar la relación: ${error.message}`);
+        return false;
+      }
+      const updated = data as AdminCargadorItem;
+      setCargadores((prev) => prev.map((c) => (c.id === cargadorId ? updated : c)));
+      if (pcId) {
+        const { data: updPc } = await supabase
+          .from('admin_equipos')
+          .update({ serial_cargador: 'SI TIENE' })
+          .eq('id', pcId)
+          .select('*')
+          .single();
+        if (updPc) {
+          setItems((prev) => prev.map((p) => (p.id === pcId ? (updPc as AdminEquipoItem) : p)));
+        }
+      }
+      pushToast('success', pcId ? 'Cargador y PC relacionados.' : 'Relación eliminada.');
+      return true;
+    },
+    [pushToast]
+  );
+
   return {
     items,
     edificioEquipos,
     municipiosEquipos,
     monitores,
+    cargadores,
     loading,
     createAdminEquipo,
     updateAdminEquipo,
@@ -261,5 +398,9 @@ export function useAdminEquiposStore(
     updateAdminMonitor,
     deleteAdminMonitor,
     linkAdminMonitorToPc,
+    createAdminCargador,
+    updateAdminCargador,
+    deleteAdminCargador,
+    linkAdminCargadorToPc,
   };
 }

@@ -27,6 +27,7 @@ export type ScanTargetTab =
   | 'impresoras'
   | 'admin_edificio'
   | 'admin_monitores'
+  | 'admin_cargadores'
   | 'admin_municipios';
 
 export interface ScannedItemDetail {
@@ -124,6 +125,12 @@ const TARGET_OPTIONS: Array<{
     colorClass: 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100',
   },
   {
+    tab: 'admin_cargadores',
+    label: 'Cargadores (Edificio Administrativo)',
+    icon: BatteryCharging,
+    colorClass: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+  },
+  {
     tab: 'admin_municipios',
     label: 'Municipios Atlántico',
     icon: MapPin,
@@ -140,6 +147,7 @@ export function isScanTargetTab(tab: ActiveTab | AdminTab): tab is ScanTargetTab
     tab === 'impresoras' ||
     tab === 'admin_edificio' ||
     tab === 'admin_monitores' ||
+    tab === 'admin_cargadores' ||
     tab === 'admin_municipios'
   );
 }

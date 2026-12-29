@@ -139,7 +139,10 @@ export function useMonitoresAveriaStore(
         id: p.id,
         etiquetaTipo: 'PC',
         serial: p.serial_pc,
-        detalle: [p.marca_modelo, p.responsable].filter(Boolean).join(' · ') || null,
+        detalle:
+          [p.identificacion ? `#${p.identificacion}` : null, p.marca_modelo, p.responsable]
+            .filter(Boolean)
+            .join(' · ') || null,
         estado: normalizeEstadoCondicion(p.estado),
         detalleEstado: p.detalle_estado ?? null,
       });

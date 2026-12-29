@@ -50,6 +50,8 @@ function normalizeStr(v: string): string {
     .toLowerCase();
 }
 
+const numCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
 export function PcAveriaView({
   items,
   allComponents,
@@ -67,6 +69,7 @@ export function PcAveriaView({
   const [editing, setEditing] = useState<PcAveriaItem | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
+  const [numero, setNumero] = useState('');
   const [serialPc, setSerialPc] = useState('');
   const [modelo, setModelo] = useState('');
   const [cargador, setCargador] = useState('');
@@ -78,12 +81,22 @@ export function PcAveriaView({
   const [pendingLinks, setPendingLinks] = useState<ComponenteRef[]>([]);
   const [saving, setSaving] = useState(false);
 
+  const nextNumero = useMemo(() => {
+    let maxNum = 0;
+    for (const item of items) {
+      const n = Number(item.identificacion);
+      if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+    }
+    return String(Math.max(maxNum, items.length) + 1);
+  }, [items]);
+
   const prevTrigger = useRef(externalCreateTrigger);
   useEffect(() => {
     if (externalCreateTrigger !== prevTrigger.current) {
       prevTrigger.current = externalCreateTrigger;
       openCreate();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalCreateTrigger]);
 
   useEffect(() => {
@@ -95,6 +108,7 @@ export function PcAveriaView({
 
   function openCreate() {
     setEditing(null);
+    setNumero(nextNumero);
     setSerialPc('');
     setModelo('');
     setCargador('');
@@ -109,6 +123,7 @@ export function PcAveriaView({
 
   function openEdit(row: PcAveriaItem) {
     setEditing(row);
+    setNumero(row.identificacion ?? '');
     setSerialPc(row.serial_pc);
     setModelo(row.marca_modelo ?? '');
     const isNoTiene = (row.serial_cargador ?? '').trim().toUpperCase() === 'NO TIENE';
@@ -134,6 +149,7 @@ export function PcAveriaView({
     setSaving(true);
     try {
       const payload: PcAveriaInput = {
+        identificacion: numero.trim() || nextNumero,
         serial_pc: serialPc.trim().toUpperCase(),
         marca_modelo: modelo.trim() || null,
         serial_cargador: sinCargador ? 'NO TIENE' : cargador.trim().toUpperCase() || null,
@@ -160,11 +176,12 @@ export function PcAveriaView({
 
   const filtered = useMemo(() => {
     const tokens = normalizeStr(search).split(/\s+/).filter(Boolean);
-    return items.filter((item) => {
+    const list = items.filter((item) => {
       if (!matchesEstadoFilter(item.estado, estadoFilter)) return false;
       if (tokens.length === 0) return true;
       const hay = normalizeStr(
         [
+          item.identificacion,
           item.serial_pc,
           item.marca_modelo,
           item.serial_cargador,
@@ -177,6 +194,9 @@ export function PcAveriaView({
       );
       return tokens.every((t) => hay.includes(t));
     });
+    return [...list].sort((a, b) =>
+      numCollator.compare(a.identificacion ?? '', b.identificacion ?? '')
+    );
   }, [items, search, estadoFilter]);
 
   return (
@@ -206,7 +226,7 @@ export function PcAveriaView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por serial, modelo, cargador, estado, detalle o responsable..."
+            placeholder="Buscar por número, serial, modelo, cargador, estado, detalle o responsable..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
@@ -216,6 +236,7 @@ export function PcAveriaView({
         <table className="w-full min-w-[680px] border-separate border-spacing-0 text-left text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
             <tr>
+              <th scope="col" className="border-b border-slate-200 px-4 py-3 w-20">#</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Serial</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Modelo</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Cargador</th>
@@ -226,19 +247,22 @@ export function PcAveriaView({
           <tbody className="divide-y divide-slate-100">
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-6 py-14 text-center text-sm text-slate-500">
+                <td colSpan={6} className="px-6 py-14 text-center text-sm text-slate-500">
                   {items.length === 0
                     ? 'Aún no hay PCs en avería. Haz clic en "+ Nuevo PC en avería" arriba para agregar el primero.'
                     : 'No hay registros que coincidan con tu búsqueda o filtro.'}
                 </td>
               </tr>
             )}
-            {filtered.map((p) => (
+            {filtered.map((p, idx) => (
               <tr
                 key={p.id}
                 onClick={() => openEdit(p)}
                 className="hover:bg-slate-50 transition-colors cursor-pointer"
               >
+                <td className="px-4 py-3 font-mono font-bold text-slate-700 whitespace-nowrap">
+                  {p.identificacion ?? idx + 1}
+                </td>
                 <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
                   {p.serial_pc}
                 </td>
@@ -281,7 +305,9 @@ export function PcAveriaView({
         <form onSubmit={handleSubmit} className="flex flex-col max-h-[90vh]">
           <div className="flex items-center justify-between bg-slate-900 text-white px-5 py-4">
             <h2 className="text-sm font-bold">
-              {editing ? `Editar PC ${editing.serial_pc}` : 'Nuevo PC en avería'}
+              {editing
+                ? `Editar PC #${editing.identificacion ?? ''} · ${editing.serial_pc}`
+                : `Nuevo PC en avería (#${numero || nextNumero})`}
             </h2>
             <button
               type="button"
@@ -292,6 +318,16 @@ export function PcAveriaView({
             </button>
           </div>
           <div className="p-5 space-y-3 text-xs overflow-y-auto">
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">Número (#)</label>
+              <input
+                type="text"
+                value={numero}
+                onChange={(e) => setNumero(e.target.value)}
+                placeholder="1, 2, 3..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
+              />
+            </div>
             <div>
               <label className="block font-medium text-slate-700 mb-1">Serial *</label>
               <input

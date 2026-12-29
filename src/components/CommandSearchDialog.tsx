@@ -119,6 +119,7 @@ export function CommandSearchDialog({
       .filter((p) => {
         const hay = normalizeStr(
           [
+            p.identificacion,
             p.serial_pc,
             p.marca_modelo,
             p.serial_cargador,

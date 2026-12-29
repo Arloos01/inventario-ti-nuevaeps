@@ -292,6 +292,7 @@ export type MonitorInput = Omit<
 
 export interface PcAveriaItem {
   id: string;
+  identificacion: string | null;
   serial_pc: string;
   marca_modelo: string | null;
   serial_cargador: string | null;

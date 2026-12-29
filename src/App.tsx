@@ -129,9 +129,10 @@ export default function App() {
 
     if (activeTab === 'pc_averia') {
       const ws = wb.addWorksheet('PC en Averia');
-      ws.addRow(['Serial', 'Modelo', 'Cargador', 'Estado', 'Detalle', 'Responsable']);
+      ws.addRow(['#', 'Serial', 'Modelo', 'Cargador', 'Estado', 'Detalle', 'Responsable']);
       for (const p of extraStore.pcsAveria) {
         ws.addRow([
+          p.identificacion ?? '',
           p.serial_pc,
           p.marca_modelo ?? '',
           p.serial_cargador ?? '',

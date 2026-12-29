@@ -8,6 +8,8 @@ import type {
   PerifericoAveriaItem,
   TelefonoFijo,
 } from '../types/inventory';
+import { ESTADO_CONDICION_LABELS, normalizeEstadoCondicion } from '../lib/condicionLogic';
+import { EstadoCondicionBadge } from './EstadoCondicionControls';
 
 interface CommandSearchDialogProps {
   open: boolean;
@@ -81,7 +83,16 @@ export function CommandSearchDialog({
     const perMatches = perifericos
       .filter((p) => {
         const hay = normalizeStr(
-          [p.tipo, p.serial, p.modelo, p.responsable].filter(Boolean).join(' ')
+          [
+            p.tipo,
+            p.serial,
+            p.modelo,
+            p.responsable,
+            ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(p.estado)],
+            p.detalle_estado,
+          ]
+            .filter(Boolean)
+            .join(' ')
         );
         return tokens.every((tk) => hay.includes(tk));
       })
@@ -90,7 +101,15 @@ export function CommandSearchDialog({
     const monMatches = monitores
       .filter((m) => {
         const hay = normalizeStr(
-          [m.serial, m.responsable, m.identificacion].filter(Boolean).join(' ')
+          [
+            m.serial,
+            m.responsable,
+            m.identificacion,
+            ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(m.estado)],
+            m.detalle_estado,
+          ]
+            .filter(Boolean)
+            .join(' ')
         );
         return tokens.every((tk) => hay.includes(tk));
       })
@@ -99,7 +118,14 @@ export function CommandSearchDialog({
     const pcMatches = pcsAveria
       .filter((p) => {
         const hay = normalizeStr(
-          [p.serial_pc, p.marca_modelo, p.serial_cargador, p.responsable]
+          [
+            p.serial_pc,
+            p.marca_modelo,
+            p.serial_cargador,
+            p.responsable,
+            ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(p.estado)],
+            p.detalle_estado,
+          ]
             .filter(Boolean)
             .join(' ')
         );
@@ -254,12 +280,13 @@ export function CommandSearchDialog({
                       {m.serial}
                     </div>
                     <div className="text-xs text-slate-500 truncate">
-                      {[m.responsable, m.identificacion ? `ID: ${m.identificacion}` : null]
+                      {[m.responsable, m.identificacion ? `ID: ${m.identificacion}` : null, m.detalle_estado]
                         .filter(Boolean)
                         .join(' · ') || '—'}
                     </div>
                   </div>
                 </div>
+                <EstadoCondicionBadge estado={m.estado} detalle={m.detalle_estado} compact />
               </button>
             ))}
           </div>
@@ -287,12 +314,13 @@ export function CommandSearchDialog({
                       {p.serial_pc} {p.marca_modelo ? `· ${p.marca_modelo}` : ''}
                     </div>
                     <div className="text-xs text-slate-500 truncate">
-                      {[p.responsable, p.serial_cargador ? `Carg: ${p.serial_cargador}` : null]
+                      {[p.responsable, p.serial_cargador ? `Carg: ${p.serial_cargador}` : null, p.detalle_estado]
                         .filter(Boolean)
                         .join(' · ') || '—'}
                     </div>
                   </div>
                 </div>
+                <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} compact />
               </button>
             ))}
           </div>
@@ -320,10 +348,11 @@ export function CommandSearchDialog({
                       {p.tipo} · {p.serial}
                     </div>
                     <div className="text-xs text-slate-500 truncate">
-                      {[p.modelo, p.responsable].filter(Boolean).join(' · ') || '—'}
+                      {[p.modelo, p.responsable, p.detalle_estado].filter(Boolean).join(' · ') || '—'}
                     </div>
                   </div>
                 </div>
+                <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} compact />
               </button>
             ))}
           </div>

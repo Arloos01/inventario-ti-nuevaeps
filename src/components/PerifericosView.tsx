@@ -2,11 +2,25 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Keyboard, Mouse, Save, Search, Trash2, X } from 'lucide-react';
 import type {
   ComponenteRef,
+  EstadoCondicion,
   PerifericoAveriaInput,
   PerifericoAveriaItem,
   TipoComponenteRelacion,
   TipoPeriferico,
 } from '../types/inventory';
+import {
+  buildEstadoCondicionPayload,
+  countByEstadoCondicion,
+  ESTADO_CONDICION_LABELS,
+  matchesEstadoFilter,
+  normalizeEstadoCondicion,
+  validateEstadoCondicion,
+} from '../lib/condicionLogic';
+import {
+  EstadoCondicionBadge,
+  EstadoCondicionField,
+  EstadoCondicionFilterBar,
+} from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
 
 interface PerifericosViewProps {
@@ -50,6 +64,7 @@ export function PerifericosView({
 }: PerifericosViewProps) {
   const [search, setSearch] = useState('');
   const [tipoFilter, setTipoFilter] = useState<'all' | TipoPeriferico>('all');
+  const [estadoFilter, setEstadoFilter] = useState<'all' | EstadoCondicion>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<PerifericoAveriaItem | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -58,6 +73,9 @@ export function PerifericosView({
   const [serial, setSerial] = useState('');
   const [modelo, setModelo] = useState('');
   const [responsable, setResponsable] = useState('');
+  const [estado, setEstado] = useState<EstadoCondicion>('DANADO');
+  const [detalleEstado, setDetalleEstado] = useState('');
+  const [estadoError, setEstadoError] = useState<string | null>(null);
   const [pendingLinks, setPendingLinks] = useState<ComponenteRef[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -82,6 +100,9 @@ export function PerifericosView({
     setSerial('');
     setModelo('');
     setResponsable('');
+    setEstado('DANADO');
+    setDetalleEstado('');
+    setEstadoError(null);
     setPendingLinks([]);
     setModalOpen(true);
   }
@@ -92,6 +113,9 @@ export function PerifericosView({
     setSerial(row.serial);
     setModelo(row.modelo ?? '');
     setResponsable(row.responsable ?? '');
+    setEstado(normalizeEstadoCondicion(row.estado));
+    setDetalleEstado(row.detalle_estado ?? '');
+    setEstadoError(null);
     setPendingLinks([]);
     setModalOpen(true);
   }
@@ -99,6 +123,12 @@ export function PerifericosView({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!serial.trim()) return;
+    const validationErr = validateEstadoCondicion(estado, detalleEstado);
+    if (validationErr) {
+      setEstadoError(validationErr);
+      return;
+    }
+    setEstadoError(null);
     setSaving(true);
     try {
       const payload: PerifericoAveriaInput = {
@@ -106,6 +136,7 @@ export function PerifericosView({
         serial: serial.trim().toUpperCase(),
         modelo: modelo.trim() || null,
         responsable: responsable.trim() || null,
+        ...buildEstadoCondicionPayload(estado, detalleEstado),
       };
       if (editing) {
         await onUpdate(editing.id, payload);
@@ -133,19 +164,34 @@ export function PerifericosView({
     return { mouse, teclado };
   }, [items]);
 
+  const estadoCounts = useMemo(() => {
+    const byTipo = tipoFilter === 'all' ? items : items.filter((i) => i.tipo === tipoFilter);
+    return countByEstadoCondicion(byTipo);
+  }, [items, tipoFilter]);
+
   const filtered = useMemo(() => {
     const tokens = normalizeStr(search).split(/\s+/).filter(Boolean);
     return items.filter((item) => {
       if (tipoFilter !== 'all' && item.tipo !== tipoFilter) return false;
+      if (!matchesEstadoFilter(item.estado, estadoFilter)) return false;
       if (tokens.length > 0) {
         const hay = normalizeStr(
-          [item.tipo, item.serial, item.modelo, item.responsable].filter(Boolean).join(' ')
+          [
+            item.tipo,
+            item.serial,
+            item.modelo,
+            item.responsable,
+            ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(item.estado)],
+            item.detalle_estado,
+          ]
+            .filter(Boolean)
+            .join(' ')
         );
         if (!tokens.every((t) => hay.includes(t))) return false;
       }
       return true;
     });
-  }, [items, search, tipoFilter]);
+  }, [items, search, tipoFilter, estadoFilter]);
 
   const related = editing ? getRelatedComponents('periferico', editing.id) : [];
 
@@ -192,6 +238,13 @@ export function PerifericosView({
               Teclado ({counts.teclado})
             </button>
           </div>
+          <div className="sm:ml-auto">
+            <EstadoCondicionFilterBar
+              value={estadoFilter}
+              onChange={setEstadoFilter}
+              counts={estadoCounts}
+            />
+          </div>
         </div>
 
         <div className="relative">
@@ -203,29 +256,30 @@ export function PerifericosView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por tipo, serial, modelo o responsable..."
+            placeholder="Buscar por tipo, serial, modelo, estado, detalle o responsable..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
       </div>
 
       <div className="table-wrapper max-h-[74vh]">
-        <table className="w-full min-w-[560px] border-separate border-spacing-0 text-left text-xs">
+        <table className="w-full min-w-[660px] border-separate border-spacing-0 text-left text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
             <tr>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Tipo</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Serial</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Modelo</th>
+              <th scope="col" className="border-b border-slate-200 px-4 py-3">Estado</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Responsable</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-6 py-14 text-center text-sm text-slate-500">
+                <td colSpan={5} className="px-6 py-14 text-center text-sm text-slate-500">
                   {items.length === 0
                     ? 'Aún no hay mouse ni teclados registrados. Haz clic en "+ Nuevo mouse/teclado" arriba para agregar el primero.'
-                    : 'No hay registros que coincidan con tu búsqueda.'}
+                    : 'No hay registros que coincidan con tu búsqueda o filtro.'}
                 </td>
               </tr>
             )}
@@ -255,6 +309,9 @@ export function PerifericosView({
                   {item.serial}
                 </td>
                 <td className="px-4 py-3 text-slate-800">{item.modelo ?? '—'}</td>
+                <td className="px-4 py-3">
+                  <EstadoCondicionBadge estado={item.estado} detalle={item.detalle_estado} />
+                </td>
                 <td className="px-4 py-3 font-medium text-slate-900">{item.responsable ?? '—'}</td>
               </tr>
             ))}
@@ -334,6 +391,20 @@ export function PerifericosView({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
+
+            <EstadoCondicionField
+              estado={estado}
+              detalle={detalleEstado}
+              error={estadoError}
+              onChangeEstado={(next) => {
+                setEstado(next);
+                setEstadoError(null);
+              }}
+              onChangeDetalle={(next) => {
+                setDetalleEstado(next);
+                if (estadoError) setEstadoError(null);
+              }}
+            />
 
             <RelatedComponentsSection
               currentTipo="periferico"

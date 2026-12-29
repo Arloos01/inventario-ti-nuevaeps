@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Keyboard, Link2, Monitor, Mouse, Search, Wrench, X } from 'lucide-react';
 import type { ComponenteRef, TipoComponenteRelacion } from '../types/inventory';
+import { EstadoCondicionBadge } from './EstadoCondicionControls';
 
 interface RelatedComponentsSectionProps {
   currentTipo: TipoComponenteRelacion;
@@ -132,6 +133,7 @@ export function RelatedComponentsSection({
               <span className="font-mono text-xs font-semibold text-slate-900 truncate">
                 {ref.serial}
               </span>
+              <EstadoCondicionBadge estado={ref.estado} detalle={ref.detalleEstado} compact />
               {ref.detalle && (
                 <span className="text-[11px] text-slate-500 truncate max-w-[130px]">
                   · {ref.detalle}
@@ -200,6 +202,7 @@ export function RelatedComponentsSection({
                       <span className="font-mono text-xs font-semibold text-slate-900 truncate">
                         {ref.serial}
                       </span>
+                      <EstadoCondicionBadge estado={ref.estado} detalle={ref.detalleEstado} compact />
                       {ref.detalle && (
                         <span className="text-[11px] text-slate-500 truncate">{ref.detalle}</span>
                       )}

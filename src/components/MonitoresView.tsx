@@ -2,10 +2,24 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Monitor, Save, Search, Trash2, X } from 'lucide-react';
 import type {
   ComponenteRef,
+  EstadoCondicion,
   MonitorInput,
   MonitorItem,
   TipoComponenteRelacion,
 } from '../types/inventory';
+import {
+  buildEstadoCondicionPayload,
+  countByEstadoCondicion,
+  ESTADO_CONDICION_LABELS,
+  matchesEstadoFilter,
+  normalizeEstadoCondicion,
+  validateEstadoCondicion,
+} from '../lib/condicionLogic';
+import {
+  EstadoCondicionBadge,
+  EstadoCondicionField,
+  EstadoCondicionFilterBar,
+} from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
 
 interface MonitoresViewProps {
@@ -50,6 +64,7 @@ export function MonitoresView({
   externalCreateTrigger,
 }: MonitoresViewProps) {
   const [search, setSearch] = useState('');
+  const [estadoFilter, setEstadoFilter] = useState<'all' | EstadoCondicion>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MonitorItem | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -57,6 +72,9 @@ export function MonitoresView({
   const [numero, setNumero] = useState('');
   const [serial, setSerial] = useState('');
   const [responsable, setResponsable] = useState('');
+  const [estado, setEstado] = useState<EstadoCondicion>('DANADO');
+  const [detalleEstado, setDetalleEstado] = useState('');
+  const [estadoError, setEstadoError] = useState<string | null>(null);
   const [pendingLinks, setPendingLinks] = useState<ComponenteRef[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -90,6 +108,9 @@ export function MonitoresView({
     setNumero(nextNumero);
     setSerial('');
     setResponsable('');
+    setEstado('DANADO');
+    setDetalleEstado('');
+    setEstadoError(null);
     setPendingLinks([]);
     setModalOpen(true);
   }
@@ -99,6 +120,9 @@ export function MonitoresView({
     setNumero(row.identificacion ?? '');
     setSerial(row.serial);
     setResponsable(row.responsable ?? '');
+    setEstado(normalizeEstadoCondicion(row.estado));
+    setDetalleEstado(row.detalle_estado ?? '');
+    setEstadoError(null);
     setPendingLinks([]);
     setModalOpen(true);
   }
@@ -106,12 +130,19 @@ export function MonitoresView({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!serial.trim()) return;
+    const validationErr = validateEstadoCondicion(estado, detalleEstado);
+    if (validationErr) {
+      setEstadoError(validationErr);
+      return;
+    }
+    setEstadoError(null);
     setSaving(true);
     try {
       const payload: MonitorInput = {
         identificacion: numero.trim() || nextNumero,
         serial: serial.trim().toUpperCase(),
         responsable: responsable.trim() || null,
+        ...buildEstadoCondicionPayload(estado, detalleEstado),
       };
       if (editing) {
         await onUpdate(editing.id, payload);
@@ -129,31 +160,47 @@ export function MonitoresView({
     }
   }
 
+  const estadoCounts = useMemo(() => countByEstadoCondicion(items), [items]);
+
   const filtered = useMemo(() => {
     const tokens = normalizeStr(search).split(/\s+/).filter(Boolean);
-    const list =
-      tokens.length === 0
-        ? items
-        : items.filter((item) => {
-            const hay = normalizeStr(
-              [item.identificacion, item.serial, item.responsable].filter(Boolean).join(' ')
-            );
-            return tokens.every((t) => hay.includes(t));
-          });
+    const list = items.filter((item) => {
+      if (!matchesEstadoFilter(item.estado, estadoFilter)) return false;
+      if (tokens.length === 0) return true;
+      const hay = normalizeStr(
+        [
+          item.identificacion,
+          item.serial,
+          item.responsable,
+          ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(item.estado)],
+          item.detalle_estado,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      );
+      return tokens.every((t) => hay.includes(t));
+    });
     return [...list].sort((a, b) =>
       numCollator.compare(a.identificacion ?? '', b.identificacion ?? '')
     );
-  }, [items, search]);
+  }, [items, search, estadoFilter]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       <div className="p-4 border-b border-slate-200 space-y-3">
-        <div className="flex items-center gap-2">
-          <Monitor className="w-5 h-5 text-rose-600" aria-hidden="true" />
-          <h1 className="text-base font-bold text-slate-900">Monitores en Avería</h1>
-          <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-            {items.length}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Monitor className="w-5 h-5 text-rose-600" aria-hidden="true" />
+            <h1 className="text-base font-bold text-slate-900">Monitores en Avería</h1>
+            <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+              {items.length}
+            </span>
+          </div>
+          <EstadoCondicionFilterBar
+            value={estadoFilter}
+            onChange={setEstadoFilter}
+            counts={estadoCounts}
+          />
         </div>
 
         <div className="relative">
@@ -165,28 +212,29 @@ export function MonitoresView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por número, serial o responsable..."
+            placeholder="Buscar por número, serial, estado, detalle o responsable..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
       </div>
 
       <div className="table-wrapper max-h-[74vh]">
-        <table className="w-full min-w-[520px] border-separate border-spacing-0 text-left text-xs">
+        <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
             <tr>
               <th scope="col" className="border-b border-slate-200 px-4 py-3 w-20">#</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Serial</th>
+              <th scope="col" className="border-b border-slate-200 px-4 py-3">Estado</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Responsable</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={3} className="px-6 py-14 text-center text-sm text-slate-500">
+                <td colSpan={4} className="px-6 py-14 text-center text-sm text-slate-500">
                   {items.length === 0
                     ? 'Aún no hay monitores en avería. Haz clic en "+ Nuevo monitor" arriba para agregar el primero.'
-                    : 'No hay monitores que coincidan con tu búsqueda.'}
+                    : 'No hay monitores que coincidan con tu búsqueda o filtro.'}
                 </td>
               </tr>
             )}
@@ -201,6 +249,9 @@ export function MonitoresView({
                 </td>
                 <td className="px-4 py-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
                   {m.serial}
+                </td>
+                <td className="px-4 py-3">
+                  <EstadoCondicionBadge estado={m.estado} detalle={m.detalle_estado} />
                 </td>
                 <td className="px-4 py-3 font-medium text-slate-900">{m.responsable ?? '—'}</td>
               </tr>
@@ -272,6 +323,20 @@ export function MonitoresView({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
+
+            <EstadoCondicionField
+              estado={estado}
+              detalle={detalleEstado}
+              error={estadoError}
+              onChangeEstado={(next) => {
+                setEstado(next);
+                setEstadoError(null);
+              }}
+              onChangeDetalle={(next) => {
+                setDetalleEstado(next);
+                if (estadoError) setEstadoError(null);
+              }}
+            />
 
             <RelatedComponentsSection
               currentTipo="monitor"

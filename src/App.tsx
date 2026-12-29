@@ -10,6 +10,7 @@ import type {
   TelefonoFijo,
 } from './types/inventory';
 import { triggerExcelDownload } from './lib/excelService';
+import { ESTADO_CONDICION_LABELS, normalizeEstadoCondicion } from './lib/condicionLogic';
 import { useAuth } from './hooks/useAuth';
 import { useInventoryStore } from './hooks/useInventoryStore';
 import { useCasosStore } from './hooks/useCasosStore';
@@ -110,9 +111,15 @@ export default function App() {
 
     if (activeTab === 'monitores') {
       const ws = wb.addWorksheet('Monitores en Averia');
-      ws.addRow(['#', 'Serial', 'Responsable']);
+      ws.addRow(['#', 'Serial', 'Estado', 'Detalle', 'Responsable']);
       for (const m of extraStore.monitores) {
-        ws.addRow([m.identificacion ?? '', m.serial, m.responsable ?? '']);
+        ws.addRow([
+          m.identificacion ?? '',
+          m.serial,
+          ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(m.estado)],
+          m.detalle_estado ?? '',
+          m.responsable ?? '',
+        ]);
       }
       const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
       await triggerExcelDownload(buf, `Monitores_en_Averia_${stamp}.xlsx`);
@@ -122,12 +129,14 @@ export default function App() {
 
     if (activeTab === 'pc_averia') {
       const ws = wb.addWorksheet('PC en Averia');
-      ws.addRow(['Serial', 'Modelo', 'Cargador', 'Responsable']);
+      ws.addRow(['Serial', 'Modelo', 'Cargador', 'Estado', 'Detalle', 'Responsable']);
       for (const p of extraStore.pcsAveria) {
         ws.addRow([
           p.serial_pc,
           p.marca_modelo ?? '',
           p.serial_cargador ?? '',
+          ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(p.estado)],
+          p.detalle_estado ?? '',
           p.responsable ?? '',
         ]);
       }
@@ -139,9 +148,16 @@ export default function App() {
 
     if (activeTab === 'perifericos') {
       const ws = wb.addWorksheet('Mouse y Teclado');
-      ws.addRow(['Tipo', 'Serial', 'Modelo', 'Responsable']);
+      ws.addRow(['Tipo', 'Serial', 'Modelo', 'Estado', 'Detalle', 'Responsable']);
       for (const p of extraStore.perifericos) {
-        ws.addRow([p.tipo, p.serial, p.modelo ?? '', p.responsable ?? '']);
+        ws.addRow([
+          p.tipo,
+          p.serial,
+          p.modelo ?? '',
+          ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(p.estado)],
+          p.detalle_estado ?? '',
+          p.responsable ?? '',
+        ]);
       }
       const buf = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
       await triggerExcelDownload(buf, `Mouse_y_Teclado_${stamp}.xlsx`);

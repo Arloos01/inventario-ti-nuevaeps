@@ -2,10 +2,24 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Save, Search, Trash2, Wrench, X } from 'lucide-react';
 import type {
   ComponenteRef,
+  EstadoCondicion,
   PcAveriaInput,
   PcAveriaItem,
   TipoComponenteRelacion,
 } from '../types/inventory';
+import {
+  buildEstadoCondicionPayload,
+  countByEstadoCondicion,
+  ESTADO_CONDICION_LABELS,
+  matchesEstadoFilter,
+  normalizeEstadoCondicion,
+  validateEstadoCondicion,
+} from '../lib/condicionLogic';
+import {
+  EstadoCondicionBadge,
+  EstadoCondicionField,
+  EstadoCondicionFilterBar,
+} from './EstadoCondicionControls';
 import { RelatedComponentsSection } from './RelatedComponentsSection';
 
 interface PcAveriaViewProps {
@@ -48,6 +62,7 @@ export function PcAveriaView({
   externalCreateTrigger,
 }: PcAveriaViewProps) {
   const [search, setSearch] = useState('');
+  const [estadoFilter, setEstadoFilter] = useState<'all' | EstadoCondicion>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<PcAveriaItem | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -57,6 +72,9 @@ export function PcAveriaView({
   const [cargador, setCargador] = useState('');
   const [sinCargador, setSinCargador] = useState(false);
   const [responsable, setResponsable] = useState('');
+  const [estado, setEstado] = useState<EstadoCondicion>('DANADO');
+  const [detalleEstado, setDetalleEstado] = useState('');
+  const [estadoError, setEstadoError] = useState<string | null>(null);
   const [pendingLinks, setPendingLinks] = useState<ComponenteRef[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -82,6 +100,9 @@ export function PcAveriaView({
     setCargador('');
     setSinCargador(false);
     setResponsable('');
+    setEstado('DANADO');
+    setDetalleEstado('');
+    setEstadoError(null);
     setPendingLinks([]);
     setModalOpen(true);
   }
@@ -94,6 +115,9 @@ export function PcAveriaView({
     setSinCargador(isNoTiene);
     setCargador(isNoTiene ? '' : row.serial_cargador ?? '');
     setResponsable(row.responsable ?? '');
+    setEstado(normalizeEstadoCondicion(row.estado));
+    setDetalleEstado(row.detalle_estado ?? '');
+    setEstadoError(null);
     setPendingLinks([]);
     setModalOpen(true);
   }
@@ -101,6 +125,12 @@ export function PcAveriaView({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!serialPc.trim()) return;
+    const validationErr = validateEstadoCondicion(estado, detalleEstado);
+    if (validationErr) {
+      setEstadoError(validationErr);
+      return;
+    }
+    setEstadoError(null);
     setSaving(true);
     try {
       const payload: PcAveriaInput = {
@@ -108,6 +138,7 @@ export function PcAveriaView({
         marca_modelo: modelo.trim() || null,
         serial_cargador: sinCargador ? 'NO TIENE' : cargador.trim().toUpperCase() || null,
         responsable: responsable.trim() || null,
+        ...buildEstadoCondicionPayload(estado, detalleEstado),
       };
       if (editing) {
         await onUpdate(editing.id, payload);
@@ -125,28 +156,45 @@ export function PcAveriaView({
     }
   }
 
+  const estadoCounts = useMemo(() => countByEstadoCondicion(items), [items]);
+
   const filtered = useMemo(() => {
     const tokens = normalizeStr(search).split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) return items;
     return items.filter((item) => {
+      if (!matchesEstadoFilter(item.estado, estadoFilter)) return false;
+      if (tokens.length === 0) return true;
       const hay = normalizeStr(
-        [item.serial_pc, item.marca_modelo, item.serial_cargador, item.responsable]
+        [
+          item.serial_pc,
+          item.marca_modelo,
+          item.serial_cargador,
+          item.responsable,
+          ESTADO_CONDICION_LABELS[normalizeEstadoCondicion(item.estado)],
+          item.detalle_estado,
+        ]
           .filter(Boolean)
           .join(' ')
       );
       return tokens.every((t) => hay.includes(t));
     });
-  }, [items, search]);
+  }, [items, search, estadoFilter]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       <div className="p-4 border-b border-slate-200 space-y-3">
-        <div className="flex items-center gap-2">
-          <Wrench className="w-5 h-5 text-rose-600" aria-hidden="true" />
-          <h1 className="text-base font-bold text-slate-900">PC en Avería</h1>
-          <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-            {items.length}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Wrench className="w-5 h-5 text-rose-600" aria-hidden="true" />
+            <h1 className="text-base font-bold text-slate-900">PC en Avería</h1>
+            <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+              {items.length}
+            </span>
+          </div>
+          <EstadoCondicionFilterBar
+            value={estadoFilter}
+            onChange={setEstadoFilter}
+            counts={estadoCounts}
+          />
         </div>
 
         <div className="relative">
@@ -158,29 +206,30 @@ export function PcAveriaView({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por serial, modelo, cargador o responsable..."
+            placeholder="Buscar por serial, modelo, cargador, estado, detalle o responsable..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
       </div>
 
       <div className="table-wrapper max-h-[74vh]">
-        <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-xs">
+        <table className="w-full min-w-[680px] border-separate border-spacing-0 text-left text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
             <tr>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Serial</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Modelo</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Cargador</th>
+              <th scope="col" className="border-b border-slate-200 px-4 py-3">Estado</th>
               <th scope="col" className="border-b border-slate-200 px-4 py-3">Responsable</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-6 py-14 text-center text-sm text-slate-500">
+                <td colSpan={5} className="px-6 py-14 text-center text-sm text-slate-500">
                   {items.length === 0
                     ? 'Aún no hay PCs en avería. Haz clic en "+ Nuevo PC en avería" arriba para agregar el primero.'
-                    : 'No hay registros que coincidan con tu búsqueda.'}
+                    : 'No hay registros que coincidan con tu búsqueda o filtro.'}
                 </td>
               </tr>
             )}
@@ -202,6 +251,9 @@ export function PcAveriaView({
                   ) : (
                     p.serial_cargador ?? '—'
                   )}
+                </td>
+                <td className="px-4 py-3">
+                  <EstadoCondicionBadge estado={p.estado} detalle={p.detalle_estado} />
                 </td>
                 <td className="px-4 py-3 font-medium text-slate-900">{p.responsable ?? '—'}</td>
               </tr>
@@ -296,6 +348,20 @@ export function PcAveriaView({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
+
+            <EstadoCondicionField
+              estado={estado}
+              detalle={detalleEstado}
+              error={estadoError}
+              onChangeEstado={(next) => {
+                setEstado(next);
+                setEstadoError(null);
+              }}
+              onChangeDetalle={(next) => {
+                setDetalleEstado(next);
+                if (estadoError) setEstadoError(null);
+              }}
+            />
 
             <RelatedComponentsSection
               currentTipo="pc"

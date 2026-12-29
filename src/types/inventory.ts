@@ -270,11 +270,15 @@ export type CasoExternoInput = Omit<
   'id' | 'orden' | 'created_at' | 'updated_at' | 'updated_by' | 'updated_by_email'
 >;
 
+export type EstadoCondicion = 'FUNCIONAL' | 'FUNCIONAL_CON_DETALLE' | 'DANADO';
+
 export interface MonitorItem {
   id: string;
   serial: string;
   responsable: string | null;
   identificacion: string | null;
+  estado: EstadoCondicion;
+  detalle_estado: string | null;
   created_at: string;
   updated_at: string;
   updated_by: string | null;
@@ -292,6 +296,8 @@ export interface PcAveriaItem {
   marca_modelo: string | null;
   serial_cargador: string | null;
   responsable: string | null;
+  estado: EstadoCondicion;
+  detalle_estado: string | null;
   created_at: string;
   updated_at: string;
   updated_by: string | null;
@@ -311,6 +317,8 @@ export interface PerifericoAveriaItem {
   serial: string;
   modelo: string | null;
   responsable: string | null;
+  estado: EstadoCondicion;
+  detalle_estado: string | null;
   created_at: string;
   updated_at: string;
   updated_by: string | null;
@@ -338,6 +346,8 @@ export interface ComponenteRef {
   etiquetaTipo: 'PC' | 'Monitor' | 'Mouse' | 'Teclado';
   serial: string;
   detalle: string | null;
+  estado: EstadoCondicion;
+  detalleEstado: string | null;
 }
 
 export type ActiveTab =

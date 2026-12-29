@@ -11,6 +11,7 @@ import type {
   TipoComponenteRelacion,
 } from '../types/inventory';
 import { supabase } from '../lib/supabase';
+import { normalizeEstadoCondicion } from '../lib/condicionLogic';
 
 export function useMonitoresAveriaStore(
   enabled: boolean,
@@ -139,6 +140,8 @@ export function useMonitoresAveriaStore(
         etiquetaTipo: 'PC',
         serial: p.serial_pc,
         detalle: [p.marca_modelo, p.responsable].filter(Boolean).join(' · ') || null,
+        estado: normalizeEstadoCondicion(p.estado),
+        detalleEstado: p.detalle_estado ?? null,
       });
     }
     for (const m of monitores) {
@@ -151,6 +154,8 @@ export function useMonitoresAveriaStore(
           [m.identificacion ? `#${m.identificacion}` : null, m.responsable]
             .filter(Boolean)
             .join(' · ') || null,
+        estado: normalizeEstadoCondicion(m.estado),
+        detalleEstado: m.detalle_estado ?? null,
       });
     }
     for (const per of perifericos) {
@@ -160,6 +165,8 @@ export function useMonitoresAveriaStore(
         etiquetaTipo: per.tipo === 'Teclado' ? 'Teclado' : 'Mouse',
         serial: per.serial,
         detalle: [per.modelo, per.responsable].filter(Boolean).join(' · ') || null,
+        estado: normalizeEstadoCondicion(per.estado),
+        detalleEstado: per.detalle_estado ?? null,
       });
     }
     return list;
